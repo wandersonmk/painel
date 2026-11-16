@@ -6,8 +6,9 @@ import { ref, watch, computed } from 'vue'
 //
 // Desde 11/11/2026 (pedido do dono) módulo desligado SOME do menu do app, sem
 // cadeado; ligado aqui, aparece na hora (tempo real).
-// CRM Kanban não entra: fica sempre liberado, por decisão de produto.
+// CRM Kanban entrou em 16/11/2026 (pedido do dono): módulo comum, nasce ligado.
 export interface ModulosEmpresa {
+  crmHabilitado: boolean
   roteamentoHabilitado: boolean
   agendamentosHabilitado: boolean
   paginaAgendamentoHabilitada: boolean
@@ -35,6 +36,7 @@ const props = defineProps<{
   show: boolean
   clienteId?: string
   clienteNome: string
+  crmAtual?: boolean
   roteamentoAtual: boolean
   agendamentosAtual: boolean
   paginaAgendamentoAtual: boolean
@@ -68,6 +70,8 @@ const emit = defineEmits<{
   confirm: [modulos: Partial<ModulosEmpresa>, extras: { quantidade: number; valor: number } | null]
 }>()
 
+// CRM Kanban (16/11/2026): nasce ligado, como os outros módulos comuns.
+const crm = ref(true)
 // Roteamento virou add-on pago em 28/09/2026: nasce desligado (aba Add-ons).
 const roteamento = ref(false)
 const agendamentos = ref(true)
@@ -169,6 +173,7 @@ watch(() => props.show, async (open) => {
     extrasValor.value = null
     return
   }
+  crm.value = props.crmAtual ?? true
   roteamento.value = props.roteamentoAtual
   agendamentos.value = props.agendamentosAtual
   paginaAgendamento.value = props.paginaAgendamentoAtual
@@ -220,6 +225,13 @@ const imoveisAbaixoDoUso = computed(() =>
 
 const MODULOS = [
   {
+    key: 'crm' as const,
+    label: 'CRM Kanban',
+    icon: 'fa-layer-group',
+    iconCls: 'text-purple-500',
+    descricao: 'Quadros de leads no menu lateral (e Planilhas em Ferramentas)',
+  },
+  {
     key: 'agendamentos' as const,
     label: 'Agenda',
     icon: 'fa-calendar-days',
@@ -264,6 +276,7 @@ const MODULOS = [
 ]
 
 const valores = {
+  crm,
   roteamento,
   agendamentos,
   paginaAgendamento,
@@ -418,6 +431,7 @@ let valoresAoAbrir: ModulosEmpresa | null = null
 
 function valoresDoFormulario(): ModulosEmpresa {
   return {
+    crmHabilitado: crm.value,
     enviosHabilitado: envios.value,
     maxEnviosMes: envios.value ? tetoEnviosValido() : 0,
     roteamentoHabilitado: roteamento.value,
@@ -541,7 +555,7 @@ function pedidosMesValido() {
           </div>
           <p class="text-[11px] leading-snug text-slate-400 dark:text-slate-600 flex items-start gap-1.5">
             <i class="fa-solid fa-circle-info mt-0.5" aria-hidden="true" />
-            <span>Ao desabilitar, o item continua visível no app com um cadeado e o clique convida a contratar. Pode reabilitar a qualquer momento.</span>
+            <span>Ao desabilitar, o item some do menu do app (as abas API, Webhook e Documentação ficam com cadeado). Pode reabilitar a qualquer momento.</span>
           </p>
         </template>
 

@@ -100,6 +100,7 @@ const showModulosModal = ref(false)
 const clienteModulos = ref<{
   id: string
   nome: string
+  crm_habilitado: boolean
   roteamento_habilitado: boolean
   agendamentos_habilitado: boolean
   pagina_agendamento_habilitada: boolean
@@ -719,6 +720,8 @@ function handleModulos(id: string) {
     clienteModulos.value = {
       id: c.id,
       nome: c.nome,
+      // CRM Kanban (16/11/2026): módulo comum, ausente = ligado.
+      crm_habilitado: c.crm_habilitado ?? true,
       // Add-on pago desde 28/09/2026 (igual envios/delivery): ausente = bloqueado.
       roteamento_habilitado: c.roteamento_habilitado === true,
       agendamentos_habilitado: c.agendamentos_habilitado ?? true,
@@ -752,6 +755,7 @@ function handleModulos(id: string) {
 // Campo do modal -> coluna da lista. O modal manda só o que mudou, então a lista
 // só atualiza o que veio: um campo ausente não pode virar undefined nela.
 const COLUNA_MODULO = {
+  crmHabilitado: 'crm_habilitado',
   roteamentoHabilitado: 'roteamento_habilitado',
   agendamentosHabilitado: 'agendamentos_habilitado',
   paginaAgendamentoHabilitada: 'pagina_agendamento_habilitada',
@@ -1238,6 +1242,7 @@ function abrirRenovarDeUso(id: string) {
         :show="showModulosModal"
         :cliente-id="clienteModulos?.id || ''"
         :cliente-nome="clienteModulos?.nome || ''"
+        :crm-atual="clienteModulos?.crm_habilitado ?? true"
         :roteamento-atual="clienteModulos?.roteamento_habilitado ?? false"
         :agendamentos-atual="clienteModulos?.agendamentos_habilitado ?? true"
         :pagina-agendamento-atual="clienteModulos?.pagina_agendamento_habilitada ?? true"

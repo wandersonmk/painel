@@ -13,6 +13,8 @@ import { requireSuperAdmin, getServiceClient } from '~~/server/utils/requireSupe
 const ESPECIALIDADES_CLINICA = ['odontologia', 'estetica', 'psicologia', 'medica', 'fisioterapia', 'nutricao', 'outra']
 
 const FLAGS: Record<string, string> = {
+  // CRM Kanban (16/11/2026): módulo comum, nasce TRUE; desligado some do menu do app.
+  crmHabilitado: 'crm_habilitado',
   roteamentoHabilitado: 'roteamento_habilitado',
   agendamentosHabilitado: 'agendamentos_habilitado',
   paginaAgendamentoHabilitada: 'pagina_agendamento_habilitada',

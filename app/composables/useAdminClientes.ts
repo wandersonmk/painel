@@ -71,7 +71,8 @@ export interface AdminCliente {
   dono_parceiro_situacao?: 'ativo' | 'suspenso' | null
   dono_afiliado_situacao?: 'ativo' | 'bloqueado' | null
   // Gates de módulo do app (Painel Admin). Ausente = true (permissivo).
-  // CRM Kanban não tem gate: fica sempre liberado.
+  // CRM Kanban virou gate comum em 16/11/2026 (ausente = ligado).
+  crm_habilitado?: boolean
   roteamento_habilitado?: boolean
   agendamentos_habilitado?: boolean
   pagina_agendamento_habilitada?: boolean

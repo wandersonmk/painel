@@ -78,7 +78,7 @@ function dataVencimento(c: AdminCliente) {
 // desligados e mostra quais add-ons pagos estão ligados.
 function resumoModulos(c: AdminCliente) {
   const gates = [
-    c.agendamentos_habilitado, c.pagina_agendamento_habilitada,
+    c.crm_habilitado, c.agendamentos_habilitado, c.pagina_agendamento_habilitada,
     c.api_assistente_habilitada, c.webhooks_habilitado, c.documentacao_habilitada, c.vitrine_habilitada,
   ]
   const desligados = gates.filter(v => v === false).length

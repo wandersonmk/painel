@@ -26,6 +26,10 @@ const FLAGS: Record<string, string> = {
   enviosHabilitado: 'envios_habilitado',
   // Add-on pago, mesmo padrão de enviosHabilitado: nasce FALSE no banco.
   deliveryModuloAtivo: 'delivery_modulo_ativo',
+  // Marketing do Delivery (18/11/2026): add-ons, nascem FALSE. O plano "Delivery
+  // acima de 500" e o Enterprise ligam os dois; o "até 500" não.
+  marketingDeliveryHabilitado: 'marketing_delivery_habilitado',
+  marketingCardapioHabilitado: 'marketing_cardapio_habilitado',
   // Imóveis (01/10/2026): add-on pago, mesmo padrão de Delivery — nasce FALSE.
   imoveisModuloAtivo: 'imoveis_modulo_ativo',
   // Produtos (vitrine): add-on desde 11/11/2026 — desligado some do menu do app.

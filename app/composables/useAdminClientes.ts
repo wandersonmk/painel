@@ -110,6 +110,10 @@ export interface AdminCliente {
   clinica_especialidades?: string[]
   // Infoprodutor: add-on desde 12/11/2026, só true libera.
   infoprodutor_habilitado?: boolean
+  // Marketing Delivery e Marketing Cardápio: add-ons do Delivery desde 18/11/2026,
+  // só true libera.
+  marketing_delivery_habilitado?: boolean
+  marketing_cardapio_habilitado?: boolean
 }
 
 // Faturamento do Dashboard (14/10/2026): onde cada cliente entra, ou por que fica de fora.

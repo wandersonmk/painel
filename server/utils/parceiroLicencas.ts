@@ -550,7 +550,7 @@ export async function removerParceriaDoParceiro(
 export async function lerRecursosPlanos(supabase: SupabaseClient, opcoes: { comPreco: boolean }) {
   const { data, error } = await supabase
     .from('planos_assinatura')
-    .select('codigo, nome, preco_mensal, preco_anual, max_whatsapp, max_instagram, max_webchat, max_funis, max_profissionais, max_agentes, max_clientes, max_macros, max_pedidos_mes, max_envios_mes, api_webhooks, documentacao, produtos, delivery, imoveis, disparos, grupos, formularios, link_agenda, dominio_agenda')
+    .select('codigo, nome, preco_mensal, preco_anual, max_whatsapp, max_instagram, max_webchat, max_funis, max_profissionais, max_agentes, max_clientes, max_macros, max_pedidos_mes, max_envios_mes, api_webhooks, documentacao, produtos, delivery, imoveis, disparos, grupos, formularios, link_agenda, dominio_agenda, marketing_delivery, marketing_cardapio')
     .eq('ativo', true)
     .order('ordem')
   if (error) throw error
@@ -578,5 +578,7 @@ export async function lerRecursosPlanos(supabase: SupabaseClient, opcoes: { comP
     formularios: !!p.formularios,
     linkAgenda: !!p.link_agenda,
     dominioAgenda: !!p.dominio_agenda,
+    marketingDelivery: !!p.marketing_delivery,
+    marketingCardapio: !!p.marketing_cardapio,
   }))
 }

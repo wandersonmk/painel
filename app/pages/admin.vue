@@ -122,6 +122,8 @@ const clienteModulos = ref<{
   clinica_modulo_ativo: boolean
   clinica_especialidades: string[]
   infoprodutor_habilitado: boolean
+  marketing_delivery_habilitado: boolean
+  marketing_cardapio_habilitado: boolean
 } | null>(null)
 
 const searchQuery = ref('')
@@ -748,6 +750,9 @@ function handleModulos(id: string) {
       clinica_modulo_ativo: c.clinica_modulo_ativo === true,
       clinica_especialidades: Array.isArray(c.clinica_especialidades) ? [...c.clinica_especialidades] : [],
       infoprodutor_habilitado: c.infoprodutor_habilitado === true,
+      // Marketing do Delivery (18/11/2026): add-ons, ausente = bloqueado.
+      marketing_delivery_habilitado: c.marketing_delivery_habilitado === true,
+      marketing_cardapio_habilitado: c.marketing_cardapio_habilitado === true,
     }
     showModulosModal.value = true
   }
@@ -777,6 +782,8 @@ const COLUNA_MODULO = {
   clinicaModuloAtivo: 'clinica_modulo_ativo',
   clinicaEspecialidades: 'clinica_especialidades',
   infoprodutorHabilitado: 'infoprodutor_habilitado',
+  marketingDeliveryHabilitado: 'marketing_delivery_habilitado',
+  marketingCardapioHabilitado: 'marketing_cardapio_habilitado',
 } as const
 
 // Espelha ModulosEmpresa do AdminModulosModal (tipo declarado aqui em vez de
@@ -1264,6 +1271,8 @@ function abrirRenovarDeUso(id: string) {
         :clinica-atual="clienteModulos?.clinica_modulo_ativo ?? false"
         :clinica-especialidades-atual="clienteModulos?.clinica_especialidades ?? []"
         :infoprodutor-atual="clienteModulos?.infoprodutor_habilitado ?? false"
+        :marketing-delivery-atual="clienteModulos?.marketing_delivery_habilitado ?? false"
+        :marketing-cardapio-atual="clienteModulos?.marketing_cardapio_habilitado ?? false"
         @close="showModulosModal = false; clienteModulos = null"
         @confirm="confirmModulos"
       />

@@ -116,6 +116,39 @@ const resumoDetalhe = computed(() => {
 const NOTA_DETALHE = 'É o que a conta recebe quando o parceiro renova com este crédito ou quando a renovação do painel escolhe este plano. '
   + 'Depois dá para ajustar item por item em Módulos e em Limites: renovar de novo com o mesmo plano mantém o ajuste, e trocar de plano grava os valores do plano novo.'
 
+// ───────── Recursos do plano (Marketing do Delivery, 18/11/2026) ─────────
+// Não havia tela que editasse planos_assinatura: aqui só liga/desliga estes dois.
+// Grava na hora; vale para quem receber o plano daqui pra frente.
+type CampoPlano = 'marketingDelivery' | 'marketingCardapio'
+const RECURSOS_PLANO: { campo: CampoPlano; rotulo: string }[] = [
+  { campo: 'marketingDelivery', rotulo: 'Marketing Delivery' },
+  { campo: 'marketingCardapio', rotulo: 'Marketing Cardápio' },
+]
+const salvandoPlano = ref<string | null>(null)
+const planoAberto = ref<RecursosPlano | null>(null)
+const NOTA_PLANO = 'Mudar um recurso do plano vale para a conta que assinar este plano ou trocar para ele daqui pra frente. '
+  + 'Quem já está no plano não muda, nem ao renovar no mesmo plano: ajuste essas contas em Módulos do app.'
+
+async function alternarRecursoPlano(p: RecursosPlano, r: { campo: CampoPlano; rotulo: string }) {
+  if (salvandoPlano.value) return
+  const novo = !p[r.campo]
+  salvandoPlano.value = `${p.codigo}:${r.campo}`
+  try {
+    const resp = await $fetch<{ success: boolean; error?: string; plano?: { marketingDelivery: boolean; marketingCardapio: boolean } }>(
+      '/api/admin/planos-assinatura',
+      { method: 'POST', body: { codigo: p.codigo, [r.campo]: novo }, headers: await useAdminAuthHeaders() },
+    )
+    if (!resp.success || !resp.plano) throw new Error(resp.error)
+    p.marketingDelivery = resp.plano.marketingDelivery
+    p.marketingCardapio = resp.plano.marketingCardapio
+    toast?.success(`${r.rotulo} ${novo ? 'incluído no' : 'retirado do'} plano ${p.nome}`)
+  } catch (e: any) {
+    toast?.error(e?.data?.statusMessage || e?.message || 'Erro ao salvar o plano')
+  } finally {
+    salvandoPlano.value = null
+  }
+}
+
 // ───────── Editar ─────────
 const alvo = ref<CreditoPreco | null>(null)
 const valores = ref<(number | null)[]>([])
@@ -265,6 +298,72 @@ const campoAlterado = 'border-purple-400 dark:border-purple-500/60'
       </p>
     </section>
 
+    <!-- Recursos do plano (18/11/2026): Marketing do Delivery ligado/desligado por plano. -->
+    <section :class="cartao">
+      <div :class="cabecalho">
+        <h2 class="text-sm font-semibold text-slate-900 dark:text-white">Recursos dos planos</h2>
+        <p class="text-xs text-slate-500 dark:text-slate-400">Marketing do Delivery em cada plano. Grava na hora. Clique no plano para ver o que vem nele.</p>
+      </div>
+
+      <div v-if="loading" class="p-5 space-y-3">
+        <div v-for="i in 3" :key="i" class="h-9 rounded bg-slate-100 dark:bg-white/5 animate-pulse" />
+      </div>
+
+      <p v-else-if="!planos.length" role="alert" class="px-5 py-10 text-center text-sm text-slate-500 dark:text-slate-400">
+        Não consegui carregar os planos. Recarregue a página.
+      </p>
+
+      <div v-else class="overflow-x-auto">
+        <table class="w-full">
+          <thead>
+            <tr :class="linhaTabela">
+              <th :class="[th, 'pl-5']">Plano</th>
+              <th v-for="r in RECURSOS_PLANO" :key="r.campo" :class="[th, '!text-center']">{{ r.rotulo }}</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+            <tr v-for="p in planos" :key="p.codigo">
+              <td :class="[td, 'pl-5']">
+                <button
+                  type="button"
+                  class="group inline-flex items-center gap-1.5 rounded text-left font-medium text-slate-900 hover:text-purple-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-purple-500/60 dark:text-white dark:hover:text-purple-300"
+                  :aria-label="`Ver o que vem no plano ${p.nome}`"
+                  @click="planoAberto = p"
+                >
+                  {{ p.nome }}
+                  <i class="fa-solid fa-circle-info text-[11px] text-slate-400 group-hover:text-purple-500" aria-hidden="true" />
+                </button>
+              </td>
+              <td v-for="r in RECURSOS_PLANO" :key="r.campo" :class="[td, 'text-center']">
+                <button
+                  type="button"
+                  role="switch"
+                  :aria-checked="p[r.campo]"
+                  :aria-label="`${p[r.campo] ? 'Retirar' : 'Incluir'} ${r.rotulo} no plano ${p.nome}`"
+                  :disabled="!!salvandoPlano"
+                  @click="alternarRecursoPlano(p, r)"
+                  class="relative inline-flex h-5 w-9 shrink-0 items-center rounded-full align-middle transition-colors focus:outline-none focus:ring-2 focus:ring-purple-500 focus:ring-offset-2 dark:focus:ring-offset-slate-900 disabled:cursor-wait"
+                  :class="[
+                    p[r.campo] ? 'bg-orange-500' : 'bg-slate-300 dark:bg-slate-700',
+                    salvandoPlano === `${p.codigo}:${r.campo}` ? 'opacity-60' : '',
+                  ]"
+                >
+                  <span
+                    class="inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow transition-transform"
+                    :class="p[r.campo] ? 'translate-x-[18px]' : 'translate-x-0.5'"
+                  />
+                </button>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <p class="px-5 py-3 border-t border-slate-200 dark:border-slate-800 bg-sky-50 dark:bg-sky-500/10 text-[13px] leading-relaxed text-sky-900 dark:text-sky-300">
+        {{ NOTA_PLANO }}
+      </p>
+    </section>
+
     <section :class="cartao">
       <div :class="cabecalho">
         <h2 class="text-sm font-semibold text-slate-900 dark:text-white">Alterações de preço</h2>
@@ -309,6 +408,13 @@ const campoAlterado = 'border-purple-400 dark:border-purple-500/60'
       :resumo="resumoDetalhe"
       :nota="NOTA_DETALHE"
       @close="detalhe = null"
+    />
+
+    <PlanoDetalhesModal
+      :show="!!planoAberto"
+      :plano="planoAberto"
+      :nota="NOTA_PLANO"
+      @close="planoAberto = null"
     />
 
     <BaseModal

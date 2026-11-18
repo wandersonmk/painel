@@ -31,6 +31,10 @@ export interface RecursosPlano {
   formularios: boolean
   linkAgenda: boolean
   dominioAgenda: boolean
+  /** Marketing Delivery: disparo em massa para um público dos clientes do Delivery. */
+  marketingDelivery: boolean
+  /** Marketing Cardápio: envio programado por dia da semana e horário. */
+  marketingCardapio: boolean
 }
 
 export interface ItemPlano {
@@ -71,6 +75,13 @@ export function itensDoPlano(p: RecursosPlano): ItensPlano {
     (incluso ? vem : naoVem).push(detalhe ? { texto, detalhe } : { texto })
   }
   const delivery = ehPlanoDelivery(p.codigo)
+  // Marketing do Delivery (18/11/2026): só aparece em plano com Delivery (ou que
+  // já traga um dos dois). Em plano sem Delivery, o "não vem" ficaria repetido.
+  const marketing = () => {
+    if (!delivery && !p.delivery && !p.marketingDelivery && !p.marketingCardapio) return
+    item(p.marketingDelivery, 'Marketing Delivery', 'Disparo em massa para aniversariantes, quem pediu ou quem sumiu')
+    item(p.marketingCardapio, 'Marketing Cardápio', 'Envio programado por dia da semana e horário')
+  }
 
   item(p.maxWhatsapp > 0, p.maxWhatsapp > 0 ? quantidade(p.maxWhatsapp, 'canal de WhatsApp', 'canais de WhatsApp') : 'WhatsApp')
   item(p.maxInstagram > 0, p.maxInstagram > 0 ? quantidade(p.maxInstagram, 'canal de Instagram', 'canais de Instagram') : 'Instagram')
@@ -94,6 +105,7 @@ export function itensDoPlano(p: RecursosPlano): ItensPlano {
     item(true, `Até ${numero.format(p.maxPedidosMes)} pedidos por mês`)
     item(true, 'Produtos ilimitados no cardápio')
     item(true, 'URL meurestaurante.com.br')
+    marketing()
   }
 
   const temDisparos = p.disparos && p.maxEnviosMes > 0
@@ -104,6 +116,7 @@ export function itensDoPlano(p: RecursosPlano): ItensPlano {
     item(p.delivery, p.delivery && p.maxPedidosMes > 0
       ? `Módulo Delivery, até ${numero.format(p.maxPedidosMes)} pedidos por mês`
       : 'Módulo Delivery')
+    marketing()
   }
   item(p.imoveis, 'Módulo Imobiliária')
   item(p.grupos, 'Grupos de WhatsApp')

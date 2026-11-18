@@ -30,6 +30,8 @@ export interface ModulosEmpresa {
   clinicaModuloAtivo: boolean
   clinicaEspecialidades: string[]
   infoprodutorHabilitado: boolean
+  marketingDeliveryHabilitado: boolean
+  marketingCardapioHabilitado: boolean
 }
 
 const props = defineProps<{
@@ -58,6 +60,8 @@ const props = defineProps<{
   clinicaAtual?: boolean
   clinicaEspecialidadesAtual?: string[]
   infoprodutorAtual?: boolean
+  marketingDeliveryAtual?: boolean
+  marketingCardapioAtual?: boolean
 }>()
 
 // Abas (pedido do dono, 28/09/2026): o modal empilhava tudo e precisava rolar.
@@ -86,6 +90,10 @@ const envios = ref(false)
 const maxEnviosMes = ref(0)
 // Delivery é add-on pago, mesmo padrão de envios: nasce desligado.
 const delivery = ref(false)
+// Marketing do Delivery (18/11/2026): add-ons, nascem desligados. O plano
+// "Delivery acima de 500" e o Enterprise ligam os dois; o "até 500" não.
+const marketingDelivery = ref(false)
+const marketingCardapio = ref(false)
 const maxAcoesMacro = ref(5)
 // 0 = sem limite de pedidos/mês. Mesma faixa usual de maxEnviosMes.
 const maxPedidosMes = ref(0)
@@ -184,6 +192,8 @@ watch(() => props.show, async (open) => {
   envios.value = props.enviosAtual
   maxEnviosMes.value = props.maxEnviosMesAtual ?? 0
   delivery.value = props.deliveryAtual
+  marketingDelivery.value = props.marketingDeliveryAtual ?? false
+  marketingCardapio.value = props.marketingCardapioAtual ?? false
   maxAcoesMacro.value = props.maxAcoesMacroAtual ?? 5
   maxPedidosMes.value = props.maxPedidosMesAtual ?? 0
   maxProdutosVitrine.value = props.maxProdutosVitrineAtual ?? 0
@@ -286,15 +296,63 @@ const valores = {
   documentacao,
 }
 
-// Selo nas abas: quantos add-ons ligados / limite abaixo do uso atual.
+// Selo nas abas: quantos add-ons ligados / limite abaixo do uso atual. Os
+// recursos do Delivery (Marketing) são parte do Delivery e não contam à parte.
 const addonsLigados = computed(() =>
   Number(roteamento.value) + Number(envios.value) + Number(delivery.value) + Number(imoveis.value)
   + Number(grupos.value) + Number(formularios.value) + Number(clinica.value) + Number(vitrine.value) + Number(infoprodutor.value))
+
+// Recursos do Delivery (18/11/2026, dono): dentro do card do Delivery, só com
+// ele ligado. Opção nova da loja que o admin libera ou não entra nesta lista.
+const RECURSOS_DELIVERY = [
+  {
+    key: 'marketingDelivery' as const,
+    modelo: marketingDelivery,
+    label: 'Marketing Delivery',
+    icon: 'fa-bullhorn',
+    descricao: 'Disparo em massa para um público da base (aniversariantes, quem pediu, quem sumiu, por gênero).',
+  },
+  {
+    key: 'marketingCardapio' as const,
+    modelo: marketingCardapio,
+    label: 'Marketing Cardápio',
+    icon: 'fa-calendar-week',
+    descricao: 'Envio programado por dia da semana e horário (macro ou template) para a base.',
+  },
+]
 const algumLimiteAbaixo = computed(() =>
   produtosVitrineAbaixoDoUso.value || imoveisAbaixoDoUso.value)
 
 // Add-ons simples (só o liga/desliga), na mesma lista pra não duplicar markup.
-const ADDONS_SIMPLES = [
+// Roteamento e Imóveis vieram pra cá em 18/11/2026 (eram cards soltos), cada
+// um com a cor que já tinha no botão.
+const ADDONS_SIMPLES: {
+  key: string
+  modelo: typeof vitrine
+  label: string
+  icon: string
+  iconCls: string
+  descricao: string
+  corLigado?: string
+}[] = [
+  {
+    key: 'roteamento',
+    modelo: roteamento,
+    label: 'Roteamento',
+    icon: 'fa-route',
+    iconCls: 'text-violet-500',
+    descricao: 'Distribui os leads entre franquias (Configurações › Sistema no app). Módulo pago, nasce bloqueado.',
+    corLigado: 'bg-violet-500',
+  },
+  {
+    key: 'imoveis',
+    modelo: imoveis,
+    label: 'Imóveis',
+    icon: 'fa-house',
+    iconCls: 'text-sky-500',
+    descricao: 'Cadastro de imóveis, página da imobiliária com filtros e IA que qualifica o lead e passa pro corretor. O limite fica em Limites.',
+    corLigado: 'bg-sky-500',
+  },
   {
     key: 'vitrine' as const,
     modelo: vitrine,
@@ -442,6 +500,8 @@ function valoresDoFormulario(): ModulosEmpresa {
     documentacaoHabilitada: documentacao.value,
     dominioAgendaHabilitado: dominioAgenda.value,
     deliveryModuloAtivo: delivery.value,
+    marketingDeliveryHabilitado: marketingDelivery.value,
+    marketingCardapioHabilitado: marketingCardapio.value,
     maxAcoesMacro: maxAcoesMacro.value,
     maxPedidosMes: delivery.value ? pedidosMesValido() : 0,
     maxProdutosVitrine: produtosVitrineValido(),
@@ -478,7 +538,9 @@ function pedidosMesValido() {
 </script>
 
 <template>
-  <BaseModal :show="show" title="Módulos do app" max-width="max-w-2xl" @close="$emit('close')">
+  <!-- 18/11/2026 (dono): modal mais largo (era max-w-2xl) e mais alto; abaixo de
+       768px volta a uma coluna. -->
+  <BaseModal :show="show" title="Módulos do app" max-width="max-w-4xl" @close="$emit('close')">
 
     <!-- Header do cliente -->
     <div class="flex items-center gap-2.5 pb-1">
@@ -520,8 +582,10 @@ function pedidosMesValido() {
         </button>
       </div>
 
-      <!-- Corpo com altura fixa: trocar de aba não muda o tamanho do modal -->
-      <div class="h-[380px] max-h-[55vh] overflow-y-auto pr-1 space-y-3">
+      <!-- Corpo com altura fixa: trocar de aba não muda o tamanho do modal.
+           O teto desconta cabeçalho, abas e rodapé (~18rem) pra nunca abrir uma
+           segunda barra de rolagem no modal em tela baixa. -->
+      <div class="h-[540px] max-h-[calc(90vh_-_18rem)] min-h-[240px] overflow-y-auto pr-1 space-y-3">
         <template v-if="aba === 'modulos'">
           <!-- Gates simples do app: 2 colunas pra deixar o modal mais baixo. -->
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -560,35 +624,9 @@ function pedidosMesValido() {
         </template>
 
         <template v-else-if="aba === 'addons'">
-          <!-- Roteamento: add-on pago desde 28/09/2026 (nasce bloqueado). -->
-          <div class="rounded-md border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/40 px-3 py-2.5">
-            <div class="flex items-center justify-between gap-3">
-              <div class="min-w-0 flex-1">
-                <p class="text-[13px] font-semibold text-slate-700 dark:text-slate-300 flex items-center gap-1.5 flex-wrap">
-                  <i class="fa-solid fa-route text-violet-500 text-[10px]" aria-hidden="true" />
-                  Roteamento
-                  <span class="px-1.5 py-px rounded-full bg-violet-100 dark:bg-violet-500/15 text-violet-700 dark:text-violet-300 text-[9px] font-bold uppercase tracking-wide">Add-on</span>
-                </p>
-                <p class="text-[11px] leading-snug text-slate-400 dark:text-slate-600 mt-0.5">
-                  Distribui os leads entre franquias (Configurações › Sistema no app). Módulo pago, nasce bloqueado.
-                </p>
-              </div>
-              <button
-                type="button"
-                role="switch"
-                :aria-checked="roteamento"
-                :aria-label="`${roteamento ? 'Bloquear' : 'Liberar'} módulo de Roteamento`"
-                @click="roteamento = !roteamento"
-                class="relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-purple-500 focus:ring-offset-2 dark:focus:ring-offset-slate-900"
-                :class="roteamento ? 'bg-violet-500' : 'bg-slate-300 dark:bg-slate-700'"
-              >
-                <span
-                  class="inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow transition-transform"
-                  :class="roteamento ? 'translate-x-[18px]' : 'translate-x-0.5'"
-                />
-              </button>
-            </div>
-          </div>
+          <!-- 18/11/2026: os add-ons com configuração (Disparos, Delivery) vêm
+               primeiro, em largura cheia; os de só liga/desliga ficam na grade
+               de baixo (Roteamento e Imóveis entraram nela). -->
 
           <!-- Disparos: card à parte — add-on pago, nasce bloqueado. -->
           <div class="rounded-md border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/40 px-3 py-2.5">
@@ -692,9 +730,10 @@ function pedidosMesValido() {
             </div>
 
             <!-- Cota de pedidos/mês: soma WhatsApp + site (mesma função de
-                 criação nos dois canais). 0 = sem limite. Só com o gate ligado. -->
-            <div v-if="delivery" class="mt-3 pt-3 border-t border-slate-200 dark:border-slate-800">
-              <div class="flex items-center justify-between gap-3">
+                 criação nos dois canais). 0 = sem limite. Só com o gate ligado.
+                 Com o modal largo, cota e extras ficam lado a lado. -->
+            <div v-if="delivery" class="mt-3 pt-3 border-t border-slate-200 dark:border-slate-800 grid gap-4 md:grid-cols-2 md:gap-6">
+              <div class="flex items-start justify-between gap-3">
                 <div class="min-w-0 flex-1">
                   <label for="max-pedidos-mes" class="text-[13px] font-semibold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
                     <i class="fa-solid fa-cart-shopping text-orange-500 text-[10px]" aria-hidden="true" />
@@ -719,7 +758,7 @@ function pedidosMesValido() {
               </div>
 
               <!-- Venda de pedidos extras: só a Agzap faz, e fica registrada. -->
-              <div class="mt-3 pt-3 border-t border-slate-200 dark:border-slate-800">
+              <div class="pt-4 border-t border-slate-200 dark:border-slate-800 md:pt-0 md:border-t-0 md:pl-6 md:border-l">
                 <p class="text-[13px] font-semibold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
                   <i class="fa-solid fa-plus text-orange-500 text-[10px]" aria-hidden="true" />
                   Pedidos extras
@@ -759,41 +798,56 @@ function pedidosMesValido() {
                 </p>
               </div>
             </div>
-          </div>
 
-          <!-- Imóveis (01/10/2026): add-on pago, mesmo padrão do Delivery.
-               O limite de imóveis fica na aba Limites (0 = sem limite). -->
-          <div class="rounded-md border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/40 px-3 py-2.5">
-            <div class="flex items-center justify-between gap-3">
-              <div class="min-w-0 flex-1">
-                <p class="text-[13px] font-semibold text-slate-700 dark:text-slate-300 flex items-center gap-1.5 flex-wrap">
-                  <i class="fa-solid fa-house text-sky-500 text-[10px]" aria-hidden="true" />
-                  Imóveis
-                  <span class="px-1.5 py-px rounded-full bg-sky-100 dark:bg-sky-500/15 text-sky-700 dark:text-sky-300 text-[9px] font-bold uppercase tracking-wide">Add-on</span>
-                </p>
-                <p class="text-[11px] leading-snug text-slate-400 dark:text-slate-600 mt-0.5">
-                  Cadastro de imóveis, página da imobiliária com filtros por cidade e bairro, e IA que qualifica o lead e passa pro corretor. Módulo pago, nasce bloqueado.
-                </p>
+            <!-- Recursos do Delivery (18/11/2026, pedido do dono): opções que o admin
+                 libera ou não dentro do módulo. Só aparecem com o Delivery ligado.
+                 O plano "Delivery acima de 500" e o Enterprise já vêm com o Marketing;
+                 o "até 500" não. Aqui é o ajuste por empresa. -->
+            <div v-if="delivery" class="mt-3 pt-3 border-t border-slate-200 dark:border-slate-800">
+              <p class="text-[13px] font-semibold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
+                <i class="fa-solid fa-sliders text-orange-500 text-[10px]" aria-hidden="true" />
+                Recursos do Delivery
+              </p>
+              <p class="text-[11px] leading-snug text-slate-400 dark:text-slate-600 mt-0.5">
+                O plano Delivery acima de 500 pedidos (e o Enterprise) já vem com o Marketing; o de até 500, não. Aqui você libera ou bloqueia para esta empresa. Bloqueado, some do menu do app.
+              </p>
+              <div class="mt-2 grid gap-2 md:grid-cols-2">
+                <div
+                  v-for="r in RECURSOS_DELIVERY"
+                  :key="r.key"
+                  class="flex items-center justify-between gap-3 rounded-md border px-3 py-2.5 transition-colors"
+                  :class="r.modelo.value
+                    ? 'border-orange-200 bg-orange-50/60 dark:border-orange-500/30 dark:bg-orange-500/5'
+                    : 'border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900'"
+                >
+                  <div class="min-w-0 flex-1">
+                    <p class="text-[13px] font-semibold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
+                      <i :class="['fa-solid', r.icon, 'text-orange-500 text-[10px]']" aria-hidden="true" />
+                      {{ r.label }}
+                    </p>
+                    <p class="text-[11px] leading-snug text-slate-400 dark:text-slate-500 mt-0.5">{{ r.descricao }}</p>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    :aria-checked="r.modelo.value"
+                    :aria-label="`${r.modelo.value ? 'Bloquear' : 'Liberar'} ${r.label}`"
+                    @click="r.modelo.value = !r.modelo.value"
+                    class="relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-purple-500 focus:ring-offset-2 dark:focus:ring-offset-slate-900"
+                    :class="r.modelo.value ? 'bg-orange-500' : 'bg-slate-300 dark:bg-slate-700'"
+                  >
+                    <span
+                      class="inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow transition-transform"
+                      :class="r.modelo.value ? 'translate-x-[18px]' : 'translate-x-0.5'"
+                    />
+                  </button>
+                </div>
               </div>
-              <button
-                type="button"
-                role="switch"
-                :aria-checked="imoveis"
-                :aria-label="`${imoveis ? 'Bloquear' : 'Liberar'} módulo de Imóveis`"
-                @click="imoveis = !imoveis"
-                class="relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-purple-500 focus:ring-offset-2 dark:focus:ring-offset-slate-900"
-                :class="imoveis ? 'bg-sky-500' : 'bg-slate-300 dark:bg-slate-700'"
-              >
-                <span
-                  class="inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow transition-transform"
-                  :class="imoveis ? 'translate-x-[18px]' : 'translate-x-0.5'"
-                />
-              </button>
             </div>
           </div>
 
-          <!-- Grupos e Formulários: add-ons só de liga/desliga (o Enterprise liga os dois). -->
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <!-- Add-ons só de liga/desliga (o Enterprise liga Grupos e Formulários). -->
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-2">
             <div
               v-for="a in ADDONS_SIMPLES"
               :key="a.key"
@@ -813,7 +867,7 @@ function pedidosMesValido() {
                 :aria-label="`${a.modelo.value ? 'Bloquear' : 'Liberar'} ${a.label}`"
                 @click="a.modelo.value = !a.modelo.value"
                 class="relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-purple-500 focus:ring-offset-2 dark:focus:ring-offset-slate-900"
-                :class="a.modelo.value ? 'bg-emerald-500' : 'bg-slate-300 dark:bg-slate-700'"
+                :class="a.modelo.value ? (a.corLigado || 'bg-emerald-500') : 'bg-slate-300 dark:bg-slate-700'"
               >
                 <span
                   class="inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow transition-transform"

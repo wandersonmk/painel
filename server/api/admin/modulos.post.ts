@@ -1,4 +1,5 @@
 import { requireSuperAdmin, getServiceClient } from '~~/server/utils/requireSuperAdmin'
+import { garantirLojaGuia } from '~~/server/utils/guia'
 
 // Habilita/desabilita módulos do app por empresa (gates de admin).
 //
@@ -41,6 +42,11 @@ const FLAGS: Record<string, string> = {
   clinicaModuloAtivo: 'clinica_modulo_ativo',
   // Infoprodutor (12/11/2026): add-on, nasce FALSE.
   infoprodutorHabilitado: 'infoprodutor_habilitado',
+  // Guia comercial (05/12/2026): add-on, nasce FALSE; conta criada pelo guia
+  // já nasce TRUE.
+  guiaHabilitado: 'guia_habilitado',
+  // Acesso ao app Agzap (05/12/2026): nasce TRUE; FALSE = conta só do guia.
+  appAgzapHabilitado: 'app_agzap_habilitado',
 }
 
 export default defineEventHandler(async (event) => {
@@ -147,5 +153,13 @@ export default defineEventHandler(async (event) => {
 
   const { error } = await supabase.from('empresas').update(update).eq('id', clienteId)
   if (error) return { success: false, error: error.message }
+
+  // Guia comercial ligado (05/12/2026): a loja já nasce no guia com os dados da
+  // empresa; no primeiro acesso a empresa só escolhe o tipo de negócio. Falhar
+  // aqui não desfaz a liberação: o guia também cria a loja no primeiro acesso.
+  if (update.guia_habilitado === true) {
+    const { loja, aviso } = await garantirLojaGuia(clienteId)
+    return { success: true, data: { lojaGuia: loja, avisoLojaGuia: aviso } }
+  }
   return { success: true }
 })

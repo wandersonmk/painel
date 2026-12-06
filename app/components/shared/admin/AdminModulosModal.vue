@@ -32,6 +32,10 @@ export interface ModulosEmpresa {
   infoprodutorHabilitado: boolean
   marketingDeliveryHabilitado: boolean
   marketingCardapioHabilitado: boolean
+  // Guia comercial (05/12/2026): add-on, só true libera.
+  guiaHabilitado: boolean
+  // Acesso ao app Agzap (05/12/2026): nasce ligado; desligado = conta só do guia.
+  appAgzapHabilitado: boolean
 }
 
 const props = defineProps<{
@@ -62,6 +66,8 @@ const props = defineProps<{
   infoprodutorAtual?: boolean
   marketingDeliveryAtual?: boolean
   marketingCardapioAtual?: boolean
+  guiaAtual?: boolean
+  appAgzapAtual?: boolean
 }>()
 
 // Abas (pedido do dono, 28/09/2026): o modal empilhava tudo e precisava rolar.
@@ -116,6 +122,15 @@ const formularios = ref(false)
 const clinica = ref(false)
 // Infoprodutor (12/11/2026): add-on, nasce desligado; desligado some do menu do app.
 const infoprodutor = ref(false)
+// Guia comercial (05/12/2026): add-on, nasce desligado. Quem se cadastra pelo
+// guia já nasce com ele ligado.
+const guia = ref(false)
+// Acesso ao app Agzap (05/12/2026): fica na aba Módulos porque, como os módulos
+// comuns, nasce ligado e só um desligado explícito corta. Desligado = a conta
+// só usa o Guia comercial (é assim que nasce quem se cadastra pelo guia).
+const appAgzap = ref(true)
+// Como estava ao abrir: o aviso muda entre "vai cortar" e "já é só do guia".
+const appAgzapAoAbrir = computed(() => props.appAgzapAtual ?? true)
 // Especialidades da clínica: liberam as funções de cada uma (odontograma,
 // mapa facial, receita...). Espelha ESPECIALIDADES do app.
 const clinicaEspecialidades = ref<string[]>([])
@@ -205,6 +220,8 @@ watch(() => props.show, async (open) => {
   clinica.value = props.clinicaAtual ?? false
   clinicaEspecialidades.value = [...(props.clinicaEspecialidadesAtual ?? [])]
   infoprodutor.value = props.infoprodutorAtual ?? false
+  guia.value = props.guiaAtual ?? false
+  appAgzap.value = props.appAgzapAtual ?? true
   tipoEscolhido.value = tipoClinica.value
   aba.value = 'modulos'
   valoresAoAbrir = valoresDoFormulario()
@@ -300,7 +317,8 @@ const valores = {
 // recursos do Delivery (Marketing) são parte do Delivery e não contam à parte.
 const addonsLigados = computed(() =>
   Number(roteamento.value) + Number(envios.value) + Number(delivery.value) + Number(imoveis.value)
-  + Number(grupos.value) + Number(formularios.value) + Number(clinica.value) + Number(vitrine.value) + Number(infoprodutor.value))
+  + Number(grupos.value) + Number(formularios.value) + Number(clinica.value) + Number(vitrine.value) + Number(infoprodutor.value)
+  + Number(guia.value))
 
 // Recursos do Delivery (18/11/2026, dono): dentro do card do Delivery, só com
 // ele ligado. Opção nova da loja que o admin libera ou não entra nesta lista.
@@ -392,6 +410,15 @@ const ADDONS_SIMPLES: {
     icon: 'fa-stethoscope',
     iconCls: 'text-violet-500',
     descricao: 'Ficha com prontuário por especialidade, Atendimentos, Financeiro com caixa e Estoque. Para clínicas de saúde e de estética.',
+  },
+  {
+    key: 'guia' as const,
+    modelo: guia,
+    label: 'Guia comercial',
+    icon: 'fa-map-location-dot',
+    iconCls: 'text-cyan-500',
+    descricao: 'Acesso ao Guia comercial, o app à parte que usa o mesmo cadastro da empresa. Ao ligar, a loja já é criada com os dados da empresa; no primeiro acesso ela só escolhe o tipo de negócio. Quem se cadastra pelo guia já vem com ele ligado.',
+    corLigado: 'bg-cyan-500',
   },
 ]
 
@@ -513,6 +540,8 @@ function valoresDoFormulario(): ModulosEmpresa {
     clinicaModuloAtivo: clinica.value,
     clinicaEspecialidades: [...clinicaEspecialidades.value].sort(),
     infoprodutorHabilitado: infoprodutor.value,
+    guiaHabilitado: guia.value,
+    appAgzapHabilitado: appAgzap.value,
   }
 }
 
@@ -587,6 +616,53 @@ function pedidosMesValido() {
            segunda barra de rolagem no modal em tela baixa. -->
       <div class="h-[540px] max-h-[calc(90vh_-_18rem)] min-h-[240px] overflow-y-auto pr-1 space-y-3">
         <template v-if="aba === 'modulos'">
+          <!-- Acesso ao app Agzap (05/12/2026): chave geral, largura cheia e no
+               topo porque vale pelo app inteiro, não por um item do menu.
+               Desligado = conta só do Guia comercial. -->
+          <div
+            class="rounded-md border px-3 py-2.5 transition-colors"
+            :class="appAgzap
+              ? 'border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/40'
+              : 'border-amber-300 bg-amber-50/60 dark:border-amber-700/60 dark:bg-amber-950/20'"
+          >
+            <div class="flex items-center justify-between gap-3">
+              <div class="min-w-0 flex-1">
+                <p class="text-[13px] font-semibold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
+                  <i class="fa-solid fa-mobile-screen-button text-purple-500 text-[10px]" aria-hidden="true" />
+                  Acesso ao app Agzap
+                </p>
+                <p class="text-[11px] leading-snug text-slate-400 dark:text-slate-600 mt-0.5">
+                  Ligado por padrão. Desligado, a conta só usa o Guia comercial (é assim que nasce quem se cadastra pelo guia).
+                </p>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                :aria-checked="appAgzap"
+                :aria-label="`${appAgzap ? 'Desligar' : 'Ligar'} o acesso ao app Agzap`"
+                @click="appAgzap = !appAgzap"
+                class="relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-purple-500 focus:ring-offset-2 dark:focus:ring-offset-slate-900"
+                :class="appAgzap ? 'bg-emerald-500' : 'bg-slate-300 dark:bg-slate-700'"
+              >
+                <span
+                  class="inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow transition-transform"
+                  :class="appAgzap ? 'translate-x-[18px]' : 'translate-x-0.5'"
+                />
+              </button>
+            </div>
+            <div v-if="!appAgzap" class="mt-2 space-y-1 text-[11px] leading-snug text-amber-700 dark:text-amber-400">
+              <p class="flex items-start gap-1.5">
+                <i class="fa-solid fa-triangle-exclamation mt-0.5" aria-hidden="true" />
+                <span v-if="appAgzapAoAbrir">Ao salvar, esta empresa deixa de usar o app Agzap e fica só com o Guia comercial.</span>
+                <span v-else>Conta só do Guia comercial: não usa o app Agzap.</span>
+              </p>
+              <p v-if="!guia" class="flex items-start gap-1.5">
+                <i class="fa-solid fa-circle-exclamation mt-0.5" aria-hidden="true" />
+                <span>O Guia comercial também está desligado (aba Add-ons): assim a conta fica sem acesso a nada.</span>
+              </p>
+            </div>
+          </div>
+
           <!-- Gates simples do app: 2 colunas pra deixar o modal mais baixo. -->
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
             <div

@@ -8,6 +8,7 @@ const navItems = [
   { label: 'Clientes', icon: 'fa-users', to: '/admin' },
   { label: 'Parceiros', icon: 'fa-handshake', to: '/parceiros' },
   { label: 'Afiliados', icon: 'fa-people-arrows', to: '/afiliados' },
+  { label: 'Guia comercial', icon: 'fa-map-location-dot', to: '/guia' },
   { label: 'Financeiro', icon: 'fa-wallet', to: '/financeiro' },
   { label: 'Aulas do App', icon: 'fa-circle-play', to: '/aulas-app' },
   { label: 'Modelos de Assistente', icon: 'fa-wand-magic-sparkles', to: '/assistentes-app' },

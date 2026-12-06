@@ -7,8 +7,10 @@ definePageMeta({
   layout: 'dashboard',
 })
 
+// `clientes` = todo mundo (as ações precisam achar qualquer conta);
+// `clientesAgzap` = sem as contas só do Guia comercial, base dos números.
 const {
-  clientes, parceirosCadastrados, afiliadosCadastrados, stats, loading, error,
+  clientes, clientesAgzap, parceirosCadastrados, afiliadosCadastrados, stats, loading, error,
   loadClientes, desativarCliente, reativarCliente, renovarAssinatura,
   excluirCliente, editarCliente, diasParaVencimento, abaDoCliente, marcarNaoPagante, faturamento,
 } = useAdminClientes()
@@ -124,6 +126,8 @@ const clienteModulos = ref<{
   infoprodutor_habilitado: boolean
   marketing_delivery_habilitado: boolean
   marketing_cardapio_habilitado: boolean
+  guia_habilitado: boolean
+  app_agzap_habilitado: boolean
 } | null>(null)
 
 const searchQuery = ref('')
@@ -149,8 +153,10 @@ const isRefreshing = ref(false)
 //  - Em cancelamento, Cancelados e Desativados (06/11/2026): antes esses clientes
 //    se misturavam em Vencidos. A regra de cada aba está em `abaDoCliente`.
 //  - Não pagantes (09/11/2026): o outro lado de Pagantes, ver `naoPagantes`.
-type Aba = 'em-dia' | 'pagantes' | 'nao-pagantes' | 'vencidos' | 'em-cancelamento' | 'cancelados' | 'desativados' | 'estatisticas' | 'token'
-const ABAS_VALIDAS: Aba[] = ['em-dia', 'pagantes', 'nao-pagantes', 'vencidos', 'em-cancelamento', 'cancelados', 'desativados', 'estatisticas', 'token']
+//  - Guia (05/12/2026): contas só do Guia comercial (`contaSoDoGuia`). Elas
+//    ficam só aqui: fora das outras abas, do resumo e das Estatísticas.
+type Aba = 'em-dia' | 'pagantes' | 'nao-pagantes' | 'vencidos' | 'em-cancelamento' | 'cancelados' | 'desativados' | 'guia' | 'estatisticas' | 'token'
+const ABAS_VALIDAS: Aba[] = ['em-dia', 'pagantes', 'nao-pagantes', 'vencidos', 'em-cancelamento', 'cancelados', 'desativados', 'guia', 'estatisticas', 'token']
 const rotaAdmin = useRoute()
 const roteadorAdmin = useRouter()
 const abaDaUrl = String(rotaAdmin.query.aba || '') as Aba
@@ -169,8 +175,9 @@ watch(abaAtiva, mostrarAbaAtiva)
 
 // Pagantes = mesma regra dos cards de faturamento do Dashboard (`faturamento`):
 // ativo, em dia, pagando a Agzap (sem não pagante, teste ou cliente que paga o
-// parceiro). Assim o número da aba bate com o Dashboard.
-const pagantes = computed(() => clientes.value.filter(c => 'categoria' in faturamento(c)))
+// parceiro). Assim o número da aba bate com o Dashboard. Contas só do Guia
+// comercial nunca entram (o Dashboard também não as conta).
+const pagantes = computed(() => clientesAgzap.value.filter(c => 'categoria' in faturamento(c)))
 // Não pagantes (09/11/2026, dono): quem está com o acesso valendo (Clientes em
 // dia ou Em cancelamento) e fica fora do faturamento: marcado como não pagante
 // (permuta, cortesia, conta interna), em teste, cliente que paga o parceiro ou
@@ -201,6 +208,7 @@ const abas = computed<{ value: Aba; label: string; icon: string; count: number |
     { value: 'em-cancelamento', label: 'Em cancelamento', icon: 'fa-hourglass-half', count: total('em-cancelamento'), tone: '' },
     { value: 'cancelados', label: 'Cancelados', icon: 'fa-ban', count: total('cancelados'), tone: '' },
     { value: 'desativados', label: 'Desativados', icon: 'fa-power-off', count: total('desativados'), tone: '' },
+    { value: 'guia', label: 'Guia', icon: 'fa-map-location-dot', count: total('guia'), tone: '' },
     { value: 'estatisticas', label: 'Estatísticas', icon: 'fa-chart-pie', count: null, tone: '' },
     { value: 'token', label: 'Token OpenAI', icon: 'fa-key', count: null, tone: '' },
   ]
@@ -213,6 +221,7 @@ const TITULO_DA_LISTA: Partial<Record<Aba, string>> = {
   'em-cancelamento': 'Clientes em cancelamento',
   cancelados: 'Clientes cancelados',
   desativados: 'Clientes desativados',
+  guia: 'Contas do Guia comercial',
 }
 
 // Os chips valem só dentro da aba, e cada aba tem status diferentes — trocar
@@ -276,9 +285,10 @@ const filteredClientes = computed(() => {
   })
 })
 
-// Distribuição de planos (apenas visual — barra empilhada no lugar dos 4 cards de plano)
+// Distribuição de planos (apenas visual — barra empilhada no lugar dos 4 cards de plano).
+// Só clientes Agzap, como os cards de cima (`stats`).
 const planDistribution = computed(() => {
-  const list = clientes.value
+  const list = clientesAgzap.value
   const count = (p: string) => list.filter(c => c.subscription_plan === p).length
   const pro = count('pro'), basic = count('basic'), enterprise = count('enterprise'), free = count('free')
   const total = pro + basic + enterprise + free || 1
@@ -432,7 +442,8 @@ interface CardResumo {
 // Enquanto a lista não chegou (ou falhou), os cartões mostram "—" em vez de zeros.
 const resumoPronto = computed(() => clientes.value.length > 0 || (!loading.value && !error.value))
 const cardsResumo = computed<CardResumo[]>(() => {
-  const todos = clientes.value
+  // "Toda a base" = clientes Agzap: as contas só do Guia comercial ficam fora.
+  const todos = clientesAgzap.value
   const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um : varios}`
   const naAba = (aba: AbaCliente) => todos.filter(c => abaDoCliente(c) === aba)
   const emDia = naAba('em-dia')
@@ -753,6 +764,10 @@ function handleModulos(id: string) {
       // Marketing do Delivery (18/11/2026): add-ons, ausente = bloqueado.
       marketing_delivery_habilitado: c.marketing_delivery_habilitado === true,
       marketing_cardapio_habilitado: c.marketing_cardapio_habilitado === true,
+      // Guia comercial (05/12/2026): add-on, ausente = bloqueado.
+      guia_habilitado: c.guia_habilitado === true,
+      // Acesso ao app Agzap: ausente = ligado (só false explícito corta).
+      app_agzap_habilitado: c.app_agzap_habilitado !== false,
     }
     showModulosModal.value = true
   }
@@ -784,6 +799,8 @@ const COLUNA_MODULO = {
   infoprodutorHabilitado: 'infoprodutor_habilitado',
   marketingDeliveryHabilitado: 'marketing_delivery_habilitado',
   marketingCardapioHabilitado: 'marketing_cardapio_habilitado',
+  guiaHabilitado: 'guia_habilitado',
+  appAgzapHabilitado: 'app_agzap_habilitado',
 } as const
 
 // Espelha ModulosEmpresa do AdminModulosModal (tipo declarado aqui em vez de
@@ -817,20 +834,29 @@ async function venderPedidosExtras(clienteId: string, extras: { quantidade: numb
 
 async function salvarModulos(clienteId: string, modulos: CamposModulo) {
   try {
-    const resp = await $fetch<{ success: boolean; error?: string }>('/api/admin/modulos', {
+    const resp = await $fetch<{ success: boolean; error?: string; data?: { lojaGuia?: string; avisoLojaGuia?: string | null } }>('/api/admin/modulos', {
       method: 'POST',
       body: { clienteId, ...modulos },
       headers: await useAdminAuthHeaders(),
     })
     if (!resp.success) throw new Error(resp.error)
+    // Guia ligado: a loja nasce no guia na hora (ou o aviso de por que não nasceu)
+    if (resp.data?.lojaGuia === 'criada') toast?.info('Loja criada no Guia comercial · no primeiro acesso a empresa escolhe o tipo de negócio')
+    else if (resp.data?.lojaGuia === 'falhou' && resp.data.avisoLojaGuia) toast?.warning(resp.data.avisoLojaGuia)
     const c = clientes.value.find(x => x.id === clienteId)
+    const abaAntes = c ? abaDoCliente(c) : null
     if (c) {
       for (const [campo, coluna] of Object.entries(COLUNA_MODULO)) {
         const valor = modulos[campo as keyof typeof COLUNA_MODULO]
         if (valor !== undefined) (c as Record<string, unknown>)[coluna] = valor
       }
     }
-    toast?.success('Módulos atualizados')
+    // Ligar/desligar o app de uma conta do guia troca a aba dela: avisa, senão
+    // a linha some da lista aberta sem explicação.
+    const abaDepois = c ? abaDoCliente(c) : null
+    if (abaAntes === 'guia' && abaDepois !== 'guia') toast?.success('Módulos atualizados · a conta ganhou o app Agzap e saiu da aba Guia')
+    else if (abaAntes !== 'guia' && abaDepois === 'guia') toast?.success('Módulos atualizados · conta só do guia, agora fica na aba Guia')
+    else toast?.success('Módulos atualizados')
   } catch { toast?.error('Erro ao atualizar módulos') }
 }
 
@@ -959,7 +985,17 @@ function abrirRenovarDeUso(id: string) {
         <!-- Resumo (redesenho 09/10/2026, organização da referência do dono):
              dois cartões suaves (Clientes e Vencimentos), sempre sobre toda a
              base. O de mensalidades cadastradas foi para o Dashboard. -->
-        <section aria-labelledby="resumo-base-titulo" class="space-y-2">
+        <!-- Aba Guia (05/12/2026): os cartões são da base Agzap, então aqui
+             entra só o aviso do que é esta lista. -->
+        <p v-if="abaAtiva === 'guia'" class="flex items-start gap-1.5 text-xs leading-snug text-slate-500 dark:text-slate-400">
+          <i class="fa-solid fa-circle-info mt-0.5 text-slate-400 dark:text-slate-500" aria-hidden="true" />
+          <span>
+            Contas que se cadastraram pelo Guia comercial e não usam o app Agzap. Elas ficam só nesta aba: fora das
+            outras abas, do resumo, das Estatísticas, do faturamento e do Dashboard. Para virar cliente Agzap, ligue
+            "Acesso ao app Agzap" em Módulos do app.
+          </span>
+        </p>
+        <section v-else aria-labelledby="resumo-base-titulo" class="space-y-2">
           <p id="resumo-base-titulo" class="text-xs text-slate-500 dark:text-slate-400">
             Resumo de toda a base
           </p>
@@ -1273,6 +1309,8 @@ function abrirRenovarDeUso(id: string) {
         :infoprodutor-atual="clienteModulos?.infoprodutor_habilitado ?? false"
         :marketing-delivery-atual="clienteModulos?.marketing_delivery_habilitado ?? false"
         :marketing-cardapio-atual="clienteModulos?.marketing_cardapio_habilitado ?? false"
+        :guia-atual="clienteModulos?.guia_habilitado ?? false"
+        :app-agzap-atual="clienteModulos?.app_agzap_habilitado ?? true"
         @close="showModulosModal = false; clienteModulos = null"
         @confirm="confirmModulos"
       />

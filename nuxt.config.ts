@@ -21,6 +21,9 @@ export default defineNuxtConfig({
     public: {
       supabaseUrl: process.env.NUXT_PUBLIC_SUPABASE_URL,
       supabaseAnonKey: process.env.NUXT_PUBLIC_SUPABASE_ANON_KEY,
+      // Endereço do app do Guia comercial (links de convite e de criar senha).
+      // Sem a variável, em desenvolvimento usa http://localhost:3000.
+      guiaUrl: process.env.NUXT_PUBLIC_GUIA_URL || '',
     },
   },
 

@@ -114,7 +114,22 @@ export interface AdminCliente {
   // só true libera.
   marketing_delivery_habilitado?: boolean
   marketing_cardapio_habilitado?: boolean
+  // Guia comercial (05/12/2026): add-on, só true libera.
+  guia_habilitado?: boolean
+  // Acesso ao app Agzap. Ausente = true: só false explícito corta.
+  app_agzap_habilitado?: boolean
+  // Por onde a empresa se cadastrou: 'agzap' (padrão) ou 'guia'.
+  origem_cadastro?: string
 }
+
+// Conta só do Guia comercial (05/12/2026): veio pelo guia E não usa o app Agzap.
+// Ela nasce com cara de conta em teste e não pode mexer nos números dos clientes
+// Agzap, então fica na aba "Guia" e fora das outras abas, das estatísticas, do
+// faturamento e do Dashboard. Coluna ausente (servidor antigo) = conta Agzap:
+// na dúvida, nada muda para quem já existe. Se a conta do guia ganhar o app,
+// volta a contar como cliente Agzap.
+export const contaSoDoGuia = (c: Pick<AdminCliente, 'origem_cadastro' | 'app_agzap_habilitado'>): boolean =>
+  c.origem_cadastro === 'guia' && c.app_agzap_habilitado === false
 
 // Faturamento do Dashboard (14/10/2026): onde cada cliente entra, ou por que fica de fora.
 export type CategoriaFaturamento = 'mensal_stripe' | 'mensal_pix' | 'anual' | 'semestral'
@@ -137,7 +152,8 @@ export interface ItemFaturamento {
 export type AbaFaturamento = 'mensal_stripe' | 'mensal_pix' | 'anual' | 'fora'
 // Aba da página Clientes onde cada cliente fica (06/11/2026): sempre uma só, e
 // a soma delas é a base inteira. "Pagantes" fica fora: é um recorte, não um estado.
-export type AbaCliente = 'em-dia' | 'vencidos' | 'em-cancelamento' | 'cancelados' | 'desativados'
+// 'guia' (05/12/2026): contas só do Guia comercial, ver `contaSoDoGuia`.
+export type AbaCliente = 'em-dia' | 'vencidos' | 'em-cancelamento' | 'cancelados' | 'desativados' | 'guia'
 export type ListasFaturamento = Record<CategoriaFaturamento | 'fora', ItemFaturamento[]>
 
 export interface AdminStats {
@@ -175,20 +191,26 @@ export const useAdminClientes = () => {
     return Math.round((diaSP(dataVenc) - diaSP(new Date())) / 86_400_000)
   }
 
+  // Só clientes Agzap: tira as contas só do Guia comercial (ver `contaSoDoGuia`).
+  // Estatísticas, resumo e Dashboard contam sobre esta lista; `clientes` segue
+  // com todo mundo, porque as ações e a aba "Guia" precisam achar essas contas.
+  const clientesAgzap = computed(() => clientes.value.filter(c => !contaSoDoGuia(c)))
+
   const stats = computed<AdminStats>(() => {
-    const total = clientes.value.length
-    const trial = clientes.value.filter(c => c.subscription_status === 'trial').length
-    const pro = clientes.value.filter(c => c.subscription_plan === 'pro').length
-    const basic = clientes.value.filter(c => c.subscription_plan === 'basic').length
-    const enterprise = clientes.value.filter(c => c.subscription_plan === 'enterprise').length
-    const ativos = clientes.value.filter(c => c.ativo).length
+    const base = clientesAgzap.value
+    const total = base.length
+    const trial = base.filter(c => c.subscription_status === 'trial').length
+    const pro = base.filter(c => c.subscription_plan === 'pro').length
+    const basic = base.filter(c => c.subscription_plan === 'basic').length
+    const enterprise = base.filter(c => c.subscription_plan === 'enterprise').length
+    const ativos = base.filter(c => c.ativo).length
     // Mesma regra da aba Vencidos, para o aviso do Dashboard não abrir aba vazia.
-    const vencidos = clientes.value.filter(c => abaDoCliente(c) === 'vencidos').length
+    const vencidos = base.filter(c => abaDoCliente(c) === 'vencidos').length
 
     const umaSemanaAtras = new Date()
     umaSemanaAtras.setDate(umaSemanaAtras.getDate() - 7)
-    const essaSemana = clientes.value.filter(c => new Date(c.created_at) >= umaSemanaAtras).length
-    const vencendoHoje = clientes.value.filter(c => diasParaVencimento(c) === 0).length
+    const essaSemana = base.filter(c => new Date(c.created_at) >= umaSemanaAtras).length
+    const vencendoHoje = base.filter(c => diasParaVencimento(c) === 0).length
 
     return {
       totalClientes: total,
@@ -322,7 +344,10 @@ export const useAdminClientes = () => {
   // status. Por isso `ativo` é olhado primeiro: é ele que separa os dois casos.
   // Quem pediu cancelamento e já passou da data continua aqui até o Stripe
   // encerrar: não adianta cobrar quem já avisou que vai sair.
+  // Conta só do Guia comercial vem antes de tudo: nasce com cara de teste e,
+  // sem isso, cairia em Clientes em dia ou Vencidos (05/12/2026).
   const abaDoCliente = (c: AdminCliente): AbaCliente => {
+    if (contaSoDoGuia(c)) return 'guia'
     if (!c.ativo) return 'desativados'
     if (c.subscription_status === 'canceled') return 'cancelados'
     if (c.cancel_at_period_end) return 'em-cancelamento'
@@ -405,6 +430,8 @@ export const useAdminClientes = () => {
 
   return {
     clientes,
+    clientesAgzap,
+    contaSoDoGuia,
     parceirosCadastrados,
     afiliadosCadastrados,
     stats,

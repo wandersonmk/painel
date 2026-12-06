@@ -9,8 +9,12 @@ definePageMeta({
   layout: 'dashboard',
 })
 
+// O Dashboard é todo sobre clientes Agzap (05/12/2026): `clientes` aqui é a
+// lista SEM as contas só do Guia comercial (ver `contaSoDoGuia`), para elas não
+// entrarem em novos cadastros, vencimentos, faturamento nem gráficos. Esta
+// página só lê a lista, nunca altera.
 const {
-  clientes, stats, loading: clientesLoading, error: clientesError,
+  clientesAgzap: clientes, stats, loading: clientesLoading, error: clientesError,
   loadClientes, diasParaVencimento, faturamento, getDataVencimento,
 } = useAdminClientes()
 
@@ -660,7 +664,7 @@ const revenueChartOptions = computed(() => ({
           />
         </div>
         <p class="text-[11px] leading-snug text-slate-500 dark:text-slate-400">
-          <i class="fa-solid fa-circle-info mr-1 text-slate-400 dark:text-slate-500" aria-hidden="true" />Só conta quem paga a Agzap e está em dia. Não pagantes (permuta, cortesia ou conta interna, marcados no menu do cliente), vencidos, cancelados, testes e clientes que pagam o parceiro ficam de fora.
+          <i class="fa-solid fa-circle-info mr-1 text-slate-400 dark:text-slate-500" aria-hidden="true" />Só conta quem paga a Agzap e está em dia. Não pagantes (permuta, cortesia ou conta interna, marcados no menu do cliente), vencidos, cancelados, testes e clientes que pagam o parceiro ficam de fora. Contas só do Guia comercial não entram em nenhum número desta página.
         </p>
       </section>
 

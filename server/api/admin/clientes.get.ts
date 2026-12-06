@@ -7,7 +7,7 @@ export default defineEventHandler(async (event) => {
   try {
     const { data: empresas, error } = await supabase
       .from('empresas')
-      .select('id, nome, nome_cliente, email, whatsapp, subscription_status, subscription_plan, subscription_period, trial_ends_at, subscription_renews_at, subscription_price, subscription_price_anual, ativo, created_at, auth_user_id, max_instancias, max_agentes, max_webhooks_entrada, max_webhooks_saida, max_profissionais, max_clientes, cancel_at_period_end, crm_habilitado, roteamento_habilitado, agendamentos_habilitado, pagina_agendamento_habilitada, api_assistente_habilitada, webhooks_habilitado, documentacao_habilitada, dominio_agenda_habilitado, envios_habilitado, max_envios_mes, delivery_modulo_ativo, max_macros, max_acoes_macro, max_pedidos_mes, max_produtos_vitrine, vitrine_habilitada, imoveis_modulo_ativo, max_imoveis, indicado_por_empresa_id, subscription_id, nao_pagante, plano_codigo, max_funis, max_canais_whatsapp, max_canais_instagram, max_canais_webchat, grupos_habilitado, formularios_habilitado, clinica_modulo_ativo, clinica_especialidades, infoprodutor_habilitado, marketing_delivery_habilitado, marketing_cardapio_habilitado')
+      .select('id, nome, nome_cliente, email, whatsapp, subscription_status, subscription_plan, subscription_period, trial_ends_at, subscription_renews_at, subscription_price, subscription_price_anual, ativo, created_at, auth_user_id, max_instancias, max_agentes, max_webhooks_entrada, max_webhooks_saida, max_profissionais, max_clientes, cancel_at_period_end, crm_habilitado, roteamento_habilitado, agendamentos_habilitado, pagina_agendamento_habilitada, api_assistente_habilitada, webhooks_habilitado, documentacao_habilitada, dominio_agenda_habilitado, envios_habilitado, max_envios_mes, delivery_modulo_ativo, max_macros, max_acoes_macro, max_pedidos_mes, max_produtos_vitrine, vitrine_habilitada, imoveis_modulo_ativo, max_imoveis, indicado_por_empresa_id, subscription_id, nao_pagante, plano_codigo, max_funis, max_canais_whatsapp, max_canais_instagram, max_canais_webchat, grupos_habilitado, formularios_habilitado, clinica_modulo_ativo, clinica_especialidades, infoprodutor_habilitado, marketing_delivery_habilitado, marketing_cardapio_habilitado, guia_habilitado, app_agzap_habilitado, origem_cadastro')
       .order('created_at', { ascending: false })
     if (error) throw error
 
@@ -144,6 +144,13 @@ export default defineEventHandler(async (event) => {
         // Marketing do Delivery (18/11/2026): add-ons, só true libera.
         marketing_delivery_habilitado: emp.marketing_delivery_habilitado === true,
         marketing_cardapio_habilitado: emp.marketing_cardapio_habilitado === true,
+        // Guia comercial (05/12/2026): app à parte no mesmo banco.
+        // guia_habilitado é add-on (só true libera); app_agzap_habilitado nasce
+        // ligado (só false explícito corta); origem_cadastro diz por onde a
+        // empresa entrou ('agzap' ou 'guia'), ausente = 'agzap'.
+        guia_habilitado: emp.guia_habilitado === true,
+        app_agzap_habilitado: emp.app_agzap_habilitado !== false,
+        origem_cadastro: typeof emp.origem_cadastro === 'string' && emp.origem_cadastro ? emp.origem_cadastro : 'agzap',
         parceiro_nome: vinculo?.parceiros?.nome ?? null,
         // Id do parceiro: o filtro da tela usa o id (nomes podem se repetir).
         parceiro_id: vinculo?.parceiro_id ?? null,

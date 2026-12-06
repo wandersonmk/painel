@@ -35,7 +35,7 @@ function emitAction(action: 'editar' | 'limite-instancias' | 'renovar' | 'desati
 
 const {
   formatDate, rotuloDoPlano, isVencido, formatDiasVencimento, diasParaVencimento, getDataVencimento,
-  valorAssinatura, pagaParceiro, formatBRL,
+  valorAssinatura, pagaParceiro, formatBRL, contaSoDoGuia,
 } = useAdminClientes()
 
 const statusConfig: Record<string, { label: string; cls: string; dot: string }> = {
@@ -89,7 +89,10 @@ function resumoModulos(c: AdminCliente) {
     c.envios_habilitado ? 'Disparos' : '',
     c.delivery_modulo_ativo ? 'Delivery' : '',
     c.imoveis_modulo_ativo === true ? 'Imóveis' : '',
+    c.guia_habilitado === true ? 'Guia' : '',
   ].filter(Boolean)
+  // Acesso ao app Agzap (05/12/2026) conta como desligado só com false explícito.
+  if (c.app_agzap_habilitado === false) return { desligados: desligados + 1, addons }
   return { desligados, addons }
 }
 
@@ -167,6 +170,7 @@ const SELO_CLS = {
   viaAfiliado: 'bg-sky-50 text-sky-700 dark:bg-sky-500/10 dark:text-sky-300',
   apagado: 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400',
   superAdmin: 'bg-purple-100 text-purple-800 dark:bg-purple-500/20 dark:text-purple-200',
+  guia: 'bg-cyan-50 text-cyan-700 dark:bg-cyan-500/10 dark:text-cyan-300',
 }
 function categorias(c: AdminCliente): Selo[] {
   const selos: Selo[] = []
@@ -186,8 +190,24 @@ function categorias(c: AdminCliente): Selo[] {
     if (c.parceiro_cobranca_agzap) {
       selos.push({ key: 'cobranca', text: 'Cobrança Agzap', title: 'Cliente de parceiro cobrado direto pela Agzap (não consome crédito do parceiro)', cls: SELO_CLS.agzap, icon: 'fa-receipt' })
     }
-  } else {
+  } else if (!contaSoDoGuia(c)) {
     selos.push({ key: 'agzap', text: 'Agzap', title: 'Cliente direto da Agzap', cls: SELO_CLS.agzap, icon: 'fa-building' })
+  }
+  // Guia comercial (05/12/2026): cadastro feito pelo guia. Conta só do guia
+  // fica sem o selo "Agzap"; se ganhou o app, mostra os dois.
+  if (c.origem_cadastro === 'guia') {
+    selos.push({
+      key: 'guia',
+      text: 'Guia',
+      title: contaSoDoGuia(c)
+        ? 'Cadastro feito pelo Guia comercial, sem acesso ao app Agzap: fica na aba Guia, fora das estatísticas e do faturamento'
+        : 'Cadastro feito pelo Guia comercial, com acesso ao app Agzap liberado: conta como cliente Agzap',
+      cls: SELO_CLS.guia,
+      icon: 'fa-map-location-dot',
+    })
+  } else if (c.app_agzap_habilitado === false) {
+    // Conta que veio da Agzap e teve o app desligado em Módulos do app.
+    selos.push({ key: 'sem-app', text: 'Sem app Agzap', title: 'Acesso ao app Agzap desligado em Módulos do app: a conta só usa o Guia comercial', cls: SELO_CLS.apagado, icon: 'fa-mobile-screen-button' })
   }
   // Cortesia ou conta interna (marcado em "Editar cliente"): fora do faturamento.
   if (c.nao_pagante) {

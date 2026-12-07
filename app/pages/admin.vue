@@ -20,7 +20,25 @@ onMounted(async () => {
   mostrarAbaAtiva()
   toast = await useToastSafe()
   await loadClientes()
+  abrirModulosDaUrl()
 })
+
+// Vindo do Guia comercial (⋯ da loja › Módulos do app, 07/12/2026): abre a aba
+// da conta e o modal Módulos dela. O parâmetro sai da URL para um F5 não reabrir.
+function abrirModulosDaUrl() {
+  const id = String(rotaAdmin.query.modulos || '')
+  if (!id) return
+  const c = clientes.value.find(x => x.id === id)
+  const aba: Aba = c ? abaDoCliente(c) : abaAtiva.value
+  abaAtiva.value = aba
+  filterStatus.value = 'all'
+  roteadorAdmin.replace({ query: { ...rotaAdmin.query, modulos: undefined, aba: aba === 'em-dia' ? undefined : aba } })
+  if (!c) {
+    toast?.error('Não achei essa empresa em Clientes')
+    return
+  }
+  handleModulos(id)
+}
 
 const showRenovarModal = ref(false)
 

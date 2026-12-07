@@ -310,6 +310,9 @@ const linkWhats = computed(() => {
         </form>
       </section>
 
+      <!-- Chave do Claude (só o app do guia usa; salva sozinha) -->
+      <GuiaIaChaveCard />
+
       <section :class="ui.card">
         <div class="px-5 py-4 border-b border-slate-100 dark:border-slate-800">
           <h3 class="text-sm font-medium text-slate-900 dark:text-white flex items-center gap-2">

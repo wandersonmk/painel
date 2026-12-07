@@ -22,6 +22,8 @@ export interface LojaGuia extends EstadoDestaqueGuia {
   empresa_nome: string | null
   empresa_ativa: boolean | null
   origem_cadastro: string | null
+  /** public.empresas.app_agzap_habilitado: false = conta só do guia (sem o app Agzap) */
+  app_agzap: boolean
   /** public.empresas.guia_habilitado */
   guia_habilitado: boolean
   loja_nome: string | null

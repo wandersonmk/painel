@@ -212,6 +212,50 @@ function aoRenovar(a: Pick<AssinaturaGuia, 'status' | 'plano' | 'periodo' | 'ren
   })
 }
 
+// ───────── Mais opções (⋯): app Agzap e módulos (07/12/2026, pedido do dono) ─────────
+// A conta que veio pelo guia nasce sem o app (empresas.app_agzap_habilitado = false).
+// "Liberar o app Agzap" liga a mesma chave do modal Módulos; os outros módulos
+// (Delivery, CRM...) ficam no modal Módulos, aberto em Clientes por "Módulos do app".
+const menuLoja = ref<LojaGuia | null>(null)
+const liberandoApp = ref<LojaGuia | null>(null)
+const salvandoApp = ref(false)
+
+function pedirLiberarApp(l: LojaGuia) {
+  menuLoja.value = null
+  liberandoApp.value = l
+}
+
+async function liberarApp() {
+  const l = liberandoApp.value
+  if (!l || salvandoApp.value) return
+  salvandoApp.value = true
+  try {
+    await guiaApi('/api/admin/modulos', { method: 'POST', body: { clienteId: l.organization_id, appAgzapHabilitado: true } })
+    lojas.value = lojas.value.map(x => (x.organization_id === l.organization_id ? { ...x, app_agzap: true } : x))
+    toast.success(`App Agzap liberado: ${nomeEmpresa(l)}. Os módulos ficam em ⋯ › Módulos do app.`)
+    liberandoApp.value = null
+  } catch (e) {
+    toast.error(mensagemGuia(e, 'Não foi possível liberar o app Agzap.'))
+  } finally {
+    salvandoApp.value = false
+  }
+}
+
+/** Abre Clientes com o modal Módulos desta empresa (admin.vue lê ?modulos=) */
+function abrirModulosApp(l: LojaGuia) {
+  menuLoja.value = null
+  navigateTo({ path: '/admin', query: { modulos: l.organization_id } })
+}
+
+const linkLojaNoGuia = (l: LojaGuia) => (l.slug ? `${enderecoGuia() || 'https://guia.agzap.com.br'}/loja/${l.slug}` : null)
+
+const itensLiberarApp = [
+  'A empresa vira cliente do app Agzap: entra em app.agzap.com.br com o mesmo e-mail e senha do guia.',
+  'Sem plano pago, o app abre na tela de assinatura: ela escolhe o plano e paga, ou você renova em Clientes.',
+  'Com o app pago em dia, o guia fica incluído. A loja e os anúncios continuam como estão.',
+  'Ela sai da aba Guia de Clientes e passa a contar como cliente Agzap. Delivery e os outros módulos ligam em ⋯ › Módulos do app.',
+]
+
 // ───────── Nova empresa (convite ou cadastro feito pelo admin) ─────────
 const novaEmpresa = ref<'convite' | 'cadastro' | null>(null)
 const modoNovaEmpresa = ref<'convite' | 'cadastro'>('convite')
@@ -319,6 +363,7 @@ function abrirNovaEmpresa(modo: 'convite' | 'cadastro') {
           <span :class="[ui.colHead, 'w-44 shrink-0']">Vencimento</span>
           <span :class="[ui.colHead, 'w-36 shrink-0']">No guia</span>
           <span :class="[ui.colHead, 'w-52 shrink-0 text-right']">Destaque</span>
+          <span class="w-8 shrink-0" aria-hidden="true" />
         </div>
 
         <ul class="divide-y divide-slate-100 dark:divide-slate-800">
@@ -341,8 +386,15 @@ function abrirNovaEmpresa(modo: 'convite' | 'cadastro') {
                 <p class="2xl:hidden text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
                   {{ l.segmento || 'Sem categoria' }} · {{ rotuloCidade(l) }} · {{ l.anuncios_publicados }}/{{ l.anuncios }} anúncios
                 </p>
-                <span v-if="l.origem_cadastro === 'guia'" :class="[ui.selo, ui.seloRoxo, 'mt-1']" title="Cadastro feito pelo guia">Veio pelo guia</span>
+                <div v-if="l.origem_cadastro === 'guia' || l.app_agzap" class="mt-1 flex flex-wrap gap-1">
+                  <span v-if="l.origem_cadastro === 'guia'" :class="[ui.selo, ui.seloRoxo]" title="Cadastro feito pelo guia">Veio pelo guia</span>
+                  <span v-if="l.app_agzap" :class="[ui.selo, ui.seloVerde]" title="Tem acesso ao app Agzap"><i class="fa-solid fa-mobile-screen-button text-[9px]" aria-hidden="true" />App Agzap</span>
+                </div>
               </div>
+              <!-- Mais opções (telas estreitas: na linha da empresa) -->
+              <button type="button" :class="[ui.icone, 'ml-auto xl:hidden']" title="Mais opções" aria-label="Mais opções da empresa" @click="menuLoja = l">
+                <i class="fa-solid fa-ellipsis-vertical text-sm" aria-hidden="true" />
+              </button>
             </div>
 
             <div class="hidden 2xl:block w-40 shrink-0 text-sm truncate" :class="l.segmento ? 'text-slate-700 dark:text-slate-200' : 'text-slate-400'">
@@ -434,6 +486,13 @@ function abrirNovaEmpresa(modo: 'convite' | 'cadastro') {
               </template>
               <span v-else class="text-xs text-slate-400">—</span>
             </div>
+
+            <!-- Mais opções (telas largas: última coluna) -->
+            <div class="hidden xl:flex w-8 shrink-0 justify-end">
+              <button type="button" :class="ui.icone" title="Mais opções" aria-label="Mais opções da empresa" @click="menuLoja = l">
+                <i class="fa-solid fa-ellipsis-vertical text-sm" aria-hidden="true" />
+              </button>
+            </div>
           </li>
         </ul>
       </template>
@@ -454,6 +513,76 @@ function abrirNovaEmpresa(modo: 'convite' | 'cadastro') {
       :carregando="salvandoGuia"
       @close="confirmarGuia = null"
       @confirm="salvarGuia"
+    />
+
+    <!-- Mais opções da empresa (⋯) -->
+    <GuiaModal
+      :show="!!menuLoja"
+      :title="menuLoja ? nomeEmpresa(menuLoja) : ''"
+      :subtitle="menuLoja?.tem_loja ? `Loja: ${menuLoja.loja_nome}` : 'Sem loja criada'"
+      max-width="max-w-md"
+      @close="menuLoja = null"
+    >
+      <div v-if="menuLoja" class="space-y-2">
+        <p :class="ui.rotulo">App Agzap</p>
+        <button
+          v-if="!menuLoja.app_agzap"
+          type="button"
+          class="w-full flex items-start gap-3 rounded-lg border border-purple-200 dark:border-purple-500/30 bg-purple-50/60 dark:bg-purple-500/10 px-3.5 py-3 text-left hover:bg-purple-50 dark:hover:bg-purple-500/15 transition-colors"
+          @click="pedirLiberarApp(menuLoja)"
+        >
+          <i class="fa-solid fa-mobile-screen-button mt-0.5 text-purple-600 dark:text-purple-300" aria-hidden="true" />
+          <span class="min-w-0">
+            <span class="block text-sm text-slate-900 dark:text-white">Liberar o app Agzap</span>
+            <span class="block text-xs font-light text-slate-500 dark:text-slate-400">Hoje a conta é só do guia. Ela vira cliente do app, com o mesmo e-mail e senha.</span>
+          </span>
+        </button>
+        <div v-else class="flex items-start gap-3 rounded-lg border border-emerald-200 dark:border-emerald-500/30 bg-emerald-50/60 dark:bg-emerald-500/10 px-3.5 py-3">
+          <i class="fa-solid fa-circle-check mt-0.5 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+          <span class="min-w-0">
+            <span class="block text-sm text-slate-900 dark:text-white">App Agzap liberado</span>
+            <span class="block text-xs font-light text-slate-500 dark:text-slate-400">A conta usa o app e o guia. Para tirar o app, use o interruptor "App Agzap" em Módulos do app.</span>
+          </span>
+        </div>
+        <button
+          type="button"
+          class="w-full flex items-start gap-3 rounded-lg border border-slate-200 dark:border-slate-700 px-3.5 py-3 text-left hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
+          @click="abrirModulosApp(menuLoja)"
+        >
+          <i class="fa-solid fa-puzzle-piece mt-0.5 text-slate-500 dark:text-slate-400" aria-hidden="true" />
+          <span class="min-w-0">
+            <span class="block text-sm text-slate-900 dark:text-white">Módulos do app</span>
+            <span class="block text-xs font-light text-slate-500 dark:text-slate-400">Delivery, CRM, agenda e os outros módulos. Abre em Clientes.</span>
+          </span>
+        </button>
+
+        <template v-if="linkLojaNoGuia(menuLoja)">
+          <p :class="[ui.rotulo, 'pt-2']">Guia</p>
+          <a
+            :href="linkLojaNoGuia(menuLoja)!"
+            target="_blank"
+            rel="noopener"
+            class="w-full flex items-start gap-3 rounded-lg border border-slate-200 dark:border-slate-700 px-3.5 py-3 text-left hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
+          >
+            <i class="fa-solid fa-arrow-up-right-from-square mt-0.5 text-slate-500 dark:text-slate-400" aria-hidden="true" />
+            <span class="min-w-0">
+              <span class="block text-sm text-slate-900 dark:text-white">Ver a loja no guia</span>
+              <span class="block text-xs font-light text-slate-500 dark:text-slate-400 truncate">/loja/{{ menuLoja.slug }}</span>
+            </span>
+          </a>
+        </template>
+      </div>
+    </GuiaModal>
+
+    <!-- Liberar o app Agzap -->
+    <GuiaConfirmar
+      :show="!!liberandoApp"
+      :title="`Liberar o app Agzap para ${liberandoApp ? nomeEmpresa(liberandoApp) : ''}?`"
+      :itens="itensLiberarApp"
+      confirm-label="Liberar o app Agzap"
+      :carregando="salvandoApp"
+      @close="liberandoApp = null"
+      @confirm="liberarApp"
     />
 
     <!-- Renovar a assinatura do guia -->

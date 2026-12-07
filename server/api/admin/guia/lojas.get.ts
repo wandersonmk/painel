@@ -39,6 +39,8 @@ interface LinhaLoja {
   empresa_nome: string | null
   empresa_ativa: boolean | null
   origem_cadastro: string | null
+  /** public.empresas.app_agzap_habilitado: false = conta só do guia (sem o app Agzap) */
+  app_agzap: boolean
   guia_habilitado: boolean
   loja_nome: string | null
   slug: string | null
@@ -130,6 +132,7 @@ export default defineEventHandler(async (event) => {
       empresa_nome: e?.nome ?? null,
       empresa_ativa: ativa,
       origem_cadastro: e?.origem_cadastro ?? null,
+      app_agzap: !!e && e.app_agzap_habilitado !== false,
       guia_habilitado: liberado,
       loja_nome: l.name,
       slug: l.slug,
@@ -161,6 +164,7 @@ export default defineEventHandler(async (event) => {
       empresa_nome: e.nome,
       empresa_ativa: e.ativo !== false,
       origem_cadastro: e.origem_cadastro,
+      app_agzap: e.app_agzap_habilitado !== false,
       guia_habilitado: true,
       loja_nome: null,
       slug: null,

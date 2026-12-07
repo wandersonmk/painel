@@ -313,6 +313,9 @@ const linkWhats = computed(() => {
       <!-- Chave do Claude (só o app do guia usa; salva sozinha) -->
       <GuiaIaChaveCard />
 
+      <!-- Chave do Brevo: e-mails do guia com a marca Agzap Guia (salva sozinha) -->
+      <GuiaEmailChaveCard />
+
       <section :class="ui.card">
         <div class="px-5 py-4 border-b border-slate-100 dark:border-slate-800">
           <h3 class="text-sm font-medium text-slate-900 dark:text-white flex items-center gap-2">

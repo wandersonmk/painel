@@ -16,7 +16,7 @@ import { requireSuperAdmin, getServiceClient } from '~~/server/utils/requireSupe
  */
 const CHAVE = 'guia_claude_api_key'
 // O mesmo modelo que o guia usa (server/utils/ia-guia.ts no guia)
-const MODELO_GUIA = 'claude-opus-5-5'
+const MODELO_GUIA = 'claude-haiku-5-5'
 
 const FORMATO_RE = /^sk-ant-[A-Za-z0-9_-]{20,300}$/
 

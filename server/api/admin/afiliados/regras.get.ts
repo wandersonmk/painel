@@ -23,7 +23,7 @@ export default defineEventHandler(async (event) => {
       .select('conexao, percentual_primeira, percentual_recorrente, meta_clientes, updated_at')
       .order('conexao'),
     supabase.from('afiliado_config')
-      .select('ativo, saque_minimo, prazo_saque_horas, updated_at')
+      .select('ativo, saque_minimo, prazo_saque_horas, guia_percentual_primeira, guia_percentual_recorrente, updated_at')
       .eq('id', true)
       .maybeSingle(),
   ])
@@ -47,6 +47,9 @@ export default defineEventHandler(async (event) => {
     ativo: c ? c.ativo !== false : true,
     saque_minimo: c ? Number(c.saque_minimo) || 0 : 0,
     prazo_saque_horas: c ? Number(c.prazo_saque_horas) || 48 : 48,
+    // Agzap Guia (07/12/2026): % do valor pago pela loja que o afiliado trouxe
+    guia_percentual_primeira: c?.guia_percentual_primeira != null ? Number(c.guia_percentual_primeira) : 30,
+    guia_percentual_recorrente: c?.guia_percentual_recorrente != null ? Number(c.guia_percentual_recorrente) : 15,
     updated_at: c?.updated_at ?? null,
   }
 

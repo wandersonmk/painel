@@ -6,6 +6,7 @@ import {
   consultarEmLotes,
   consultarPaginado,
   situacaoEmpresa,
+  lojasDoGuiaNaRede,
   situacaoRecebimento,
 } from '~~/server/utils/requireAfiliado'
 import type { SituacaoRede, TipoChavePix } from '~~/server/utils/requireAfiliado'
@@ -84,11 +85,12 @@ interface ComissaoLinha {
 }
 
 // stripe_invoice = cartão pelo Stripe (retém 15 dias); pix_admin = renovação
-// marcada no painel, PIX ou dinheiro (retém 7 dias).
+// marcada no painel, PIX ou dinheiro (retém 7 dias). Agzap Guia (07/12/2026):
+// guia_pix = Pix na Woovi; guia_admin = renovação paga no painel (7 dias).
 type FormaPagamento = 'cartao' | 'pix' | 'outro'
 function formaDe(origem: string | null): FormaPagamento {
   if (origem === 'stripe_invoice') return 'cartao'
-  if (origem === 'pix_admin') return 'pix'
+  if (origem === 'pix_admin' || origem === 'guia_pix' || origem === 'guia_admin') return 'pix'
   return 'outro'
 }
 
@@ -135,10 +137,10 @@ export default defineEventHandler(async (event) => {
     const regras = await carregarRegras(supabase)
 
     // ───────── Rede: 1ª a 5ª conexão ─────────
-    const vinculos = await consultarPaginado<{ empresa_id: string; created_at: string }>((de, ate) =>
+    const vinculos = await consultarPaginado<{ empresa_id: string; created_at: string; origem: string | null }>((de, ate) =>
       supabase
         .from('afiliado_empresas')
-        .select('empresa_id, created_at')
+        .select('empresa_id, created_at, origem')
         .eq('afiliado_id', afiliado.id)
         .order('empresa_id')
         .range(de, ate),
@@ -241,7 +243,13 @@ export default defineEventHandler(async (event) => {
     }
 
     // ───────── Montagem ─────────
-    const situacoes = new Map<string, SituacaoRede>(nos.map(n => [n.e.id, situacaoEmpresa(n.e, agora)]))
+    // Lojas do Agzap Guia (link do guia): situação da assinatura do guia; fora das metas do app
+    const doGuia = new Set(vinculos.filter(v => v.origem === 'link_guia').map(v => v.empresa_id))
+    const lojasGuia = await lojasDoGuiaNaRede(supabase, [...doGuia])
+    const situacoes = new Map<string, SituacaoRede>(nos.map(n => [
+      n.e.id,
+      doGuia.has(n.e.id) ? (lojasGuia.get(n.e.id)?.situacao ?? 'cadastrado') : situacaoEmpresa(n.e, agora),
+    ]))
     const nomeDe = new Map(nos.map(n => [n.e.id, n.e.nome ?? 'Sem nome']))
     const diretosDe = new Map<string, number>()
     for (const n of nos) {
@@ -249,7 +257,7 @@ export default defineEventHandler(async (event) => {
     }
 
     const proprios = nos.filter(n => n.nivel === 1)
-    const propriosAtivos = proprios.filter(n => situacoes.get(n.e.id) === 'pagando').length
+    const propriosAtivos = proprios.filter(n => !doGuia.has(n.e.id) && situacoes.get(n.e.id) === 'pagando').length
     const liberadas = conexoesLiberadas(propriosAtivos, regras)
 
     const clientes = nos.map((n) => {
@@ -260,19 +268,23 @@ export default defineEventHandler(async (event) => {
       // Pediu cancelamento e ainda está no período pago (09/11/2026, dono). A
       // situação continua 'pagando', porque é ela que conta para liberar as
       // conexões, igual à função do banco; só a tela mostra "Em cancelamento".
-      const emCancelamento = situacao === 'pagando' && n.e.cancel_at_period_end === true
+      const ehGuia = doGuia.has(n.e.id)
+      const loja = ehGuia ? (lojasGuia.get(n.e.id) ?? null) : null
+      const emCancelamento = ehGuia ? !!loja?.emCancelamento : situacao === 'pagando' && n.e.cancel_at_period_end === true
       return {
         empresa_id: n.e.id,
         nome: n.e.nome ?? 'Sem nome',
         responsavel: (n.e.nome_cliente ?? '').trim() || null,
         nivel: n.nivel,
+        // app = cliente do app Agzap; guia = loja do Agzap Guia (link do guia)
+        produto: (ehGuia ? 'guia' : 'app') as 'app' | 'guia',
         indicado_por_id: n.pai_id,
         indicado_por_nome: n.pai_id ? (nomeDe.get(n.pai_id) ?? null) : null,
         situacao,
         em_cancelamento: emCancelamento,
-        encerra_em: emCancelamento ? n.e.subscription_renews_at : null,
-        plano: planoDe(n.e.subscription_period),
-        preco: Number.isFinite(preco) ? preco : null,
+        encerra_em: emCancelamento ? (ehGuia ? (loja?.encerraEm ?? null) : n.e.subscription_renews_at) : null,
+        plano: planoDe(ehGuia ? (loja?.periodo ?? null) : n.e.subscription_period),
+        preco: ehGuia ? null : (Number.isFinite(preco) ? preco : null),
         diretos: diretosDe.get(n.e.id) ?? 0,
         comissao_gerada: (gerado?.gerado ?? 0) / 100,
         ultima_comissao_em: gerado?.ultima ?? null,

@@ -211,7 +211,7 @@ export default defineEventHandler(async (event) => {
 
   // Histórico: a renovação já valeu; uma falha aqui só vai para o log.
   const vencimentoAnterior = vencimentoAtual(atualRow)
-  const { error: erroHistorico } = await db.from('assinatura_renovacoes').insert({
+  const { data: renovacao, error: erroHistorico } = await db.from('assinatura_renovacoes').insert({
     organization_id: organizationId,
     origem: 'admin',
     forma_pagamento: forma,
@@ -223,8 +223,16 @@ export default defineEventHandler(async (event) => {
       ? `Vencimento escolhido no painel: ${vencimentoEm.split('-').reverse().join('/')}${motivo ? `. ${motivo}` : ''}`
       : motivo).slice(0, 300) || null,
     executado_por: adminUserId,
-  })
+  }).select('id').single()
   if (erroHistorico) console.error('[api:admin/guia/assinatura/renovar] histórico', erroHistorico)
+
+  // Comissão do afiliado que trouxe a loja (07/12/2026): o banco decide pela renovação (só Pix ou
+  // dinheiro com valor; cortesia e teste não geram) e grava uma vez só. Falha só vai para o log.
+  if (renovacao?.id && !ehTeste && forma !== 'cortesia' && valor) {
+    const { error: erroComissao } = await getServiceClient()
+      .rpc('afiliado_registrar_comissao_guia', { p_renovacao: renovacao.id })
+    if (erroComissao) console.error('[api:admin/guia/assinatura/renovar] comissão do afiliado', erroComissao)
+  }
 
   return {
     success: true,

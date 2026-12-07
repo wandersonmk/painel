@@ -177,6 +177,47 @@ export function situacaoEmpresa(e: EmpresaSituacao, agora = Date.now()): Situaca
   return renova !== null && renova <= agora ? 'atrasado' : 'cadastrado'
 }
 
+// ───────── Lojas do Agzap Guia na rede (07/12/2026) ─────────
+
+export interface LojaGuiaNaRede {
+  situacao: SituacaoRede
+  periodo: string | null
+  emCancelamento: boolean
+  encerraEm: string | null
+}
+
+/**
+ * Loja que entrou pelo link do guia do afiliado (afiliado_empresas.origem 'link_guia'): a situação
+ * vem da assinatura do guia (guia.assinaturas), não da do app. Ela não conta nas metas das
+ * conexões, que olham só clientes ativos do app (igual à função do banco).
+ */
+export async function lojasDoGuiaNaRede(supabase: SupabaseClient, ids: string[]): Promise<Map<string, LojaGuiaNaRede>> {
+  const mapa = new Map<string, LojaGuiaNaRede>()
+  if (!ids.length) return mapa
+  const linhas = await consultarEmLotes<{ organization_id: string; status: string | null; periodo: string | null; renova_em: string | null; cancela_no_fim: boolean | null }>(
+    ids,
+    (lote, de, ate) => supabase.schema('guia').from('assinaturas')
+      .select('organization_id, status, periodo, renova_em, cancela_no_fim')
+      .in('organization_id', lote).order('organization_id').range(de, ate),
+  )
+  const agora = Date.now()
+  for (const a of linhas) {
+    const renova = a.renova_em ? new Date(a.renova_em).getTime() : null
+    let situacao: SituacaoRede = 'cadastrado'
+    if (a.status === 'active') situacao = renova === null || renova > agora ? 'pagando' : 'atrasado'
+    else if (a.status === 'expired') situacao = 'atrasado'
+    else if (a.status === 'canceled') situacao = 'cancelado'
+    const emCancelamento = situacao === 'pagando' && a.cancela_no_fim === true
+    mapa.set(a.organization_id, {
+      situacao,
+      periodo: a.status === 'trial' ? null : a.periodo,
+      emCancelamento,
+      encerraEm: emCancelamento ? a.renova_em : null,
+    })
+  }
+  return mapa
+}
+
 // ───────── Regras e conexões (modelo A) ─────────
 
 export interface RegraConexao {
@@ -297,17 +338,18 @@ export async function temSaqueAberto(supabase: SupabaseClient, afiliadoId: strin
 
 /**
  * Comissões 'retido' com liberar_em vencido: viram 'disponivel' se o cliente
- * que pagou continua com assinatura ativa; senão, 'cancelado'. Cada UPDATE
+ * que pagou continua com assinatura ativa; senão, 'cancelado'. Comissão do
+ * Agzap Guia (produto 'guia', 07/12/2026) olha a assinatura do guia da loja. Cada UPDATE
  * repete .eq('status', 'retido'), então duas chamadas ao mesmo tempo nunca
  * mexem duas vezes na mesma linha. Best-effort: erro só vai para o log.
  */
 export async function normalizarLiberacoes(supabase: SupabaseClient, afiliadoId: string): Promise<boolean> {
   try {
     const agora = new Date().toISOString()
-    const vencidas = await consultarPaginado<{ id: string; empresa_pagante_id: string }>((de, ate) =>
+    const vencidas = await consultarPaginado<{ id: string; empresa_pagante_id: string; produto: string | null }>((de, ate) =>
       supabase
         .from('afiliado_comissoes')
-        .select('id, empresa_pagante_id')
+        .select('id, empresa_pagante_id, produto')
         .eq('afiliado_id', afiliadoId)
         .eq('status', 'retido')
         .lte('liberar_em', agora)
@@ -321,8 +363,19 @@ export async function normalizarLiberacoes(supabase: SupabaseClient, afiliadoId:
       (lote, de, ate) => supabase.from('empresas').select('id, subscription_status').in('id', lote).order('id').range(de, ate),
     )
     const ativas = new Set(empresas.filter(e => e.subscription_status === 'active').map(e => e.id))
-    const liberar = vencidas.filter(v => ativas.has(v.empresa_pagante_id)).map(v => v.id)
-    const cancelar = vencidas.filter(v => !ativas.has(v.empresa_pagante_id)).map(v => v.id)
+    const doGuia = vencidas.filter(v => v.produto === 'guia').map(v => v.empresa_pagante_id)
+    const lojasAtivas = new Set<string>()
+    if (doGuia.length) {
+      const lojas = await consultarEmLotes<{ organization_id: string; status: string | null }>(
+        doGuia,
+        (lote, de, ate) => supabase.schema('guia').from('assinaturas').select('organization_id, status').in('organization_id', lote).order('organization_id').range(de, ate),
+      )
+      for (const l of lojas) if (l.status === 'active') lojasAtivas.add(l.organization_id)
+    }
+    const ativo = (v: { empresa_pagante_id: string; produto: string | null }) =>
+      v.produto === 'guia' ? lojasAtivas.has(v.empresa_pagante_id) : ativas.has(v.empresa_pagante_id)
+    const liberar = vencidas.filter(ativo).map(v => v.id)
+    const cancelar = vencidas.filter(v => !ativo(v)).map(v => v.id)
 
     for (const lote of emLotes(liberar, 100)) {
       const { error } = await supabase

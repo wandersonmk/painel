@@ -21,6 +21,8 @@ type Plano = 'mensal' | 'semestral' | 'anual' | null
 interface NoRede {
   empresa_id: string
   nome: string
+  /** app = cliente do app Agzap; guia = loja do Agzap Guia (link do guia) */
+  produto?: 'app' | 'guia'
   responsavel: string | null
   pai_id: string | null
   nivel: number
@@ -579,7 +581,10 @@ const campoFiltro = 'bg-white dark:bg-white/[0.04] border border-slate-200 dark:
                     :title="`${no.c.nivel}ª conexão${bloqueada(no.c.nivel) ? ' (bloqueada)' : ''}`"
                   >{{ no.c.nivel }}ª</span>
                   <div class="min-w-0">
-                    <p class="text-sm text-slate-800 dark:text-white truncate">{{ no.c.nome }}</p>
+                    <p class="text-sm text-slate-800 dark:text-white truncate">
+                      {{ no.c.nome }}
+                      <span v-if="no.c.produto === 'guia'" class="ml-1 px-1.5 py-0.5 rounded text-[10px] align-middle bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-100 dark:border-amber-500/20">Guia</span>
+                    </p>
                     <p v-if="no.c.responsavel" class="text-xs text-slate-500 truncate max-w-[240px]">{{ no.c.responsavel }}</p>
                     <!-- Celular: o que as colunas escondem -->
                     <div class="sm:hidden mt-1 flex items-center gap-1.5 flex-wrap">

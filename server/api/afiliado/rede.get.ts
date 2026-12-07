@@ -9,6 +9,7 @@ import {
   primeiroNome,
   requireAfiliado,
   situacaoEmpresa,
+  lojasDoGuiaNaRede,
   somarValores,
 } from '~~/server/utils/requireAfiliado'
 import type { SituacaoRede } from '~~/server/utils/requireAfiliado'
@@ -62,10 +63,10 @@ export default defineEventHandler(async (event) => {
   try {
     const regras = await carregarRegras(supabase)
 
-    const vinculos = await consultarPaginado<{ empresa_id: string }>((de, ate) =>
+    const vinculos = await consultarPaginado<{ empresa_id: string; origem: string | null }>((de, ate) =>
       supabase
         .from('afiliado_empresas')
-        .select('empresa_id')
+        .select('empresa_id, origem')
         .eq('afiliado_id', afiliado.id)
         .order('empresa_id')
         .range(de, ate),
@@ -139,8 +140,14 @@ export default defineEventHandler(async (event) => {
 
     const agora = Date.now()
     const proprios = nos.filter(n => n.nivel === 1)
-    const situacoes = new Map<string, SituacaoRede>(nos.map(n => [n.e.id, situacaoEmpresa(n.e, agora)]))
-    const propriosAtivos = proprios.filter(n => situacoes.get(n.e.id) === 'pagando').length
+    // Lojas do Agzap Guia (link do guia): situação da assinatura do guia; fora das metas do app
+    const lojasGuia = await lojasDoGuiaNaRede(supabase, vinculos.filter(v => v.origem === 'link_guia').map(v => v.empresa_id))
+    const doGuia = new Set(vinculos.filter(v => v.origem === 'link_guia').map(v => v.empresa_id))
+    const situacoes = new Map<string, SituacaoRede>(nos.map(n => [
+      n.e.id,
+      doGuia.has(n.e.id) ? (lojasGuia.get(n.e.id)?.situacao ?? 'cadastrado') : situacaoEmpresa(n.e, agora),
+    ]))
+    const propriosAtivos = proprios.filter(n => !doGuia.has(n.e.id) && situacoes.get(n.e.id) === 'pagando').length
     const liberadas = conexoesLiberadas(propriosAtivos, regras)
     const regraDe = new Map(regras.map(r => [r.conexao, r]))
 
@@ -151,24 +158,28 @@ export default defineEventHandler(async (event) => {
       const regra = regraDe.get(n.nivel)
       // O que esta empresa geraria no mês se a conexão estivesse liberada:
       // mesmo arredondamento da função do banco (round(base × %) / 100).
-      const liberaria = n.nivel > liberadas && situacao === 'pagando' && preco && preco > 0 && regra
+      const loja = doGuia.has(n.e.id) ? (lojasGuia.get(n.e.id) ?? null) : null
+      const ehGuia = doGuia.has(n.e.id)
+      const liberaria = !ehGuia && n.nivel > liberadas && situacao === 'pagando' && preco && preco > 0 && regra
         ? Math.round(preco * regra.percentual_recorrente) / 100
         : null
       // Pediu cancelamento e ainda está no período pago (09/11/2026, dono). A
       // situação continua 'pagando' (é ela que libera as conexões, igual à
       // função do banco); a tela mostra "Em cancelamento" e a data do fim.
-      const emCancelamento = situacao === 'pagando' && n.e.cancel_at_period_end === true
+      const emCancelamento = ehGuia ? !!loja?.emCancelamento : situacao === 'pagando' && n.e.cancel_at_period_end === true
       return {
         empresa_id: n.e.id,
         nome: n.e.nome ?? 'Sem nome',
         responsavel: primeiroNome(n.e.nome_cliente),
         pai_id: n.pai_id,
         nivel: n.nivel,
-        plano: planoDe(n.e.subscription_period),
+        // app = cliente do app Agzap; guia = loja do Agzap Guia (link do guia)
+        produto: (ehGuia ? 'guia' : 'app') as 'app' | 'guia',
+        plano: planoDe(ehGuia ? (loja?.periodo ?? null) : n.e.subscription_period),
         situacao,
         em_cancelamento: emCancelamento,
-        encerra_em: emCancelamento ? n.e.subscription_renews_at : null,
-        preco,
+        encerra_em: emCancelamento ? (ehGuia ? (loja?.encerraEm ?? null) : n.e.subscription_renews_at) : null,
+        preco: ehGuia ? null : preco,
         mes_valor: somarValores(valoresPorEmpresa.get(n.e.id) ?? []),
         liberaria,
         diretos: (filhosDe.get(n.e.id) ?? []).length,

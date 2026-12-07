@@ -43,7 +43,7 @@ export default defineEventHandler(async (event) => {
       consultarPaginado<any>((de, ate) =>
         supabase
           .from('afiliado_comissoes')
-          .select('id, empresa_pagante_id, conexao, tipo, percentual_aplicado, valor_base, valor, meses, origem_pagamento, status, liberar_em, liberado_em, saque_id, motivo_estorno, estornado_em, created_at')
+          .select('id, empresa_pagante_id, conexao, tipo, percentual_aplicado, valor_base, valor, meses, origem_pagamento, produto, status, liberar_em, liberado_em, saque_id, motivo_estorno, estornado_em, created_at')
           .eq('afiliado_id', afiliado.id)
           .order('created_at', { ascending: false })
           .order('id')
@@ -75,7 +75,9 @@ export default defineEventHandler(async (event) => {
           valor_base: Number(c.valor_base ?? 0),
           valor: Number(c.valor ?? 0),
           meses: Number(c.meses ?? 1),
-          origem_pagamento: c.origem_pagamento as 'stripe_invoice' | 'pix_admin',
+          origem_pagamento: c.origem_pagamento as 'stripe_invoice' | 'pix_admin' | 'guia_pix' | 'guia_admin',
+          // app = assinatura do app Agzap; guia = plano da loja no Agzap Guia (07/12/2026)
+          produto: (c.produto === 'guia' ? 'guia' : 'app') as 'app' | 'guia',
           status: c.status as string,
           liberar_em: c.liberar_em as string,
           liberado_em: (c.liberado_em ?? null) as string | null,

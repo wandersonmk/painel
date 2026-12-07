@@ -18,6 +18,9 @@ interface Config {
   ativo: boolean
   saque_minimo: number | ''
   prazo_saque_horas: number | ''
+  /** Agzap Guia: % do valor pago pela loja que o afiliado trouxe */
+  guia_percentual_primeira: number | ''
+  guia_percentual_recorrente: number | ''
   updated_at?: string | null
 }
 
@@ -34,7 +37,7 @@ const DESCRICAO: Record<number, string> = {
 const toast = useToast()
 
 const regras = ref<Regra[]>([])
-const config = ref<Config>({ ativo: true, saque_minimo: 0, prazo_saque_horas: 48 })
+const config = ref<Config>({ ativo: true, saque_minimo: 0, prazo_saque_horas: 48, guia_percentual_primeira: 30, guia_percentual_recorrente: 15 })
 const original = ref('')
 const carregando = ref(true)
 const erro = ref('')
@@ -43,7 +46,7 @@ const salvando = ref(false)
 function retrato() {
   return JSON.stringify({
     regras: regras.value.map(r => [r.conexao, r.percentual_primeira, r.percentual_recorrente, r.conexao === 1 ? 0 : r.meta_clientes]),
-    config: [config.value.ativo, config.value.saque_minimo, config.value.prazo_saque_horas],
+    config: [config.value.ativo, config.value.saque_minimo, config.value.prazo_saque_horas, config.value.guia_percentual_primeira, config.value.guia_percentual_recorrente],
   })
 }
 
@@ -111,6 +114,15 @@ const validacao = computed(() => {
     }
   }
 
+  for (const campo of ['guia_percentual_primeira', 'guia_percentual_recorrente'] as const) {
+    const v = config.value[campo]
+    const n = Number(v)
+    if (vazio(v) || !Number.isFinite(n) || n < 0 || n > 100) invalidos.add(campo)
+  }
+  if (invalidos.has('guia_percentual_primeira') || invalidos.has('guia_percentual_recorrente')) {
+    lista.push('No Agzap Guia, os percentuais precisam ficar entre 0 e 100.')
+  }
+
   const minimo = Number(config.value.saque_minimo)
   if (vazio(config.value.saque_minimo) || !Number.isFinite(minimo) || minimo < 0) {
     invalidos.add('saque_minimo')
@@ -147,6 +159,8 @@ async function salvar() {
           ativo: config.value.ativo,
           saque_minimo: Number(config.value.saque_minimo),
           prazo_saque_horas: Number(config.value.prazo_saque_horas),
+          guia_percentual_primeira: Number(config.value.guia_percentual_primeira),
+          guia_percentual_recorrente: Number(config.value.guia_percentual_recorrente),
         },
       },
       headers: await useAdminAuthHeaders(),
@@ -172,6 +186,14 @@ const exemplo = computed(() => {
   if (!r1) return null
   const p = Number(r1.percentual_primeira)
   const s = Number(r1.percentual_recorrente)
+  if (!Number.isFinite(p) || !Number.isFinite(s)) return null
+  return { primeira: fmtBRL(p), seguintes: fmtBRL(s) }
+})
+
+/** Exemplo ao vivo num plano do Guia de R$ 100 */
+const exemploGuia = computed(() => {
+  const p = Number(config.value.guia_percentual_primeira)
+  const s = Number(config.value.guia_percentual_recorrente)
   if (!Number.isFinite(p) || !Number.isFinite(s)) return null
   return { primeira: fmtBRL(p), seguintes: fmtBRL(s) }
 })
@@ -302,6 +324,63 @@ const borda = (chave: string) => (validacao.value.invalidos.has(chave) ? bordaEr
         <p v-if="exemplo" class="px-4 py-3 border-t border-slate-100 dark:border-slate-800 text-[11px] text-slate-500 dark:text-slate-400">
           Exemplo: numa mensalidade de R$ 100,00, a 1ª conexão rende {{ exemplo.primeira }} no 1º pagamento e {{ exemplo.seguintes }} nos seguintes.
         </p>
+
+        <!-- Agzap Guia: o afiliado também divulga o guia com o link dele -->
+        <div class="border-t border-slate-200 dark:border-slate-800">
+          <div class="px-4 py-3 border-b border-slate-100 dark:border-slate-800">
+            <h2 class="text-sm font-medium text-slate-900 dark:text-white">Agzap Guia</h2>
+            <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Percentual sobre o valor que a loja pagou no plano do guia (Pix na Woovi ou renovação paga no painel). Só a loja que o afiliado trouxe pelo link do guia; retém 7 dias.</p>
+          </div>
+          <div class="px-4 py-3 grid grid-cols-2 gap-3 lg:grid-cols-[minmax(0,1fr)_8rem_8rem_10rem] lg:gap-x-4 lg:items-center">
+            <div class="col-span-2 lg:col-span-1 min-w-0 flex items-center gap-3">
+              <span class="size-8 rounded-md bg-amber-100 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300 flex items-center justify-center shrink-0">
+                <i class="fa-solid fa-store text-xs" aria-hidden="true" />
+              </span>
+              <div class="min-w-0">
+                <p class="text-sm font-medium text-slate-900 dark:text-white">Lojas do guia</p>
+                <p class="text-[11px] text-slate-400 dark:text-slate-500 truncate">Cadastradas pelo link do guia do afiliado</p>
+              </div>
+            </div>
+            <div class="min-w-0">
+              <label for="regra-guia-primeira" class="lg:hidden block text-[11px] text-slate-500 dark:text-slate-400 mb-1">1º pagamento</label>
+              <div class="relative">
+                <input
+                  id="regra-guia-primeira"
+                  v-model.number="config.guia_percentual_primeira"
+                  type="number"
+                  min="0"
+                  max="100"
+                  step="0.01"
+                  inputmode="decimal"
+                  aria-label="Percentual no 1º pagamento da loja do guia"
+                  :class="[inputBase, borda('guia_percentual_primeira'), 'pl-3 pr-7']"
+                >
+                <span class="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-slate-400 pointer-events-none">%</span>
+              </div>
+            </div>
+            <div class="min-w-0">
+              <label for="regra-guia-recorrente" class="lg:hidden block text-[11px] text-slate-500 dark:text-slate-400 mb-1">Seguintes</label>
+              <div class="relative">
+                <input
+                  id="regra-guia-recorrente"
+                  v-model.number="config.guia_percentual_recorrente"
+                  type="number"
+                  min="0"
+                  max="100"
+                  step="0.01"
+                  inputmode="decimal"
+                  aria-label="Percentual nos pagamentos seguintes da loja do guia"
+                  :class="[inputBase, borda('guia_percentual_recorrente'), 'pl-3 pr-7']"
+                >
+                <span class="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-slate-400 pointer-events-none">%</span>
+              </div>
+            </div>
+            <p class="hidden lg:block text-[11px] text-slate-400 dark:text-slate-500">0% = sem comissão</p>
+          </div>
+          <p v-if="exemploGuia" class="px-4 pb-3 text-[11px] text-slate-500 dark:text-slate-400">
+            Exemplo: num plano do guia de R$ 100,00, o afiliado ganha {{ exemploGuia.primeira }} no 1º pagamento e {{ exemploGuia.seguintes }} nos seguintes.
+          </p>
+        </div>
       </div>
 
       <!-- Programa e saques -->

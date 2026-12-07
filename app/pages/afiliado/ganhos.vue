@@ -34,7 +34,9 @@ interface Comissao {
   valor_base: number
   valor: number
   meses: number
-  origem_pagamento: 'stripe_invoice' | 'pix_admin'
+  origem_pagamento: 'stripe_invoice' | 'pix_admin' | 'guia_pix' | 'guia_admin'
+  /** app = assinatura do app Agzap; guia = plano da loja no Agzap Guia */
+  produto?: 'app' | 'guia'
   status: StatusComissao
   liberar_em: string
   liberado_em: string | null
@@ -560,7 +562,10 @@ const cardBase = 'rounded-md bg-white dark:bg-white/[0.04] border border-slate-2
             <tr v-for="c in extratoVisivel" :key="c.id" class="hover:bg-slate-50/80 dark:hover:bg-white/[0.03] transition-colors">
               <td class="px-3 sm:px-5 py-2.5 text-xs text-slate-600 dark:text-slate-400 whitespace-nowrap tabular-nums">{{ fmtData(c.created_at) }}</td>
               <td class="px-3 sm:px-4 py-2.5">
-                <p class="text-sm text-slate-800 dark:text-white truncate max-w-[220px]">{{ c.cliente }}</p>
+                <p class="text-sm text-slate-800 dark:text-white truncate max-w-[220px]">
+                  {{ c.cliente }}
+                  <span v-if="c.produto === 'guia'" class="ml-1 px-1.5 py-0.5 rounded text-[10px] align-middle bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-100 dark:border-amber-500/20">Guia</span>
+                </p>
                 <!-- Celular: o que as colunas escondem -->
                 <p class="sm:hidden mt-0.5 text-[11px] text-slate-500">{{ c.conexao }}ª · {{ rotuloTipo(c) }} · {{ rotuloStatus(c) }}</p>
               </td>
@@ -570,7 +575,8 @@ const cardBase = 'rounded-md bg-white dark:bg-white/[0.04] border border-slate-2
               <td class="hidden lg:table-cell px-4 py-2.5 text-xs text-slate-600 dark:text-slate-400 whitespace-nowrap">{{ rotuloTipo(c) }}</td>
               <td class="hidden lg:table-cell px-4 py-2.5 text-right text-xs tabular-nums text-slate-600 dark:text-slate-400 whitespace-nowrap">
                 {{ fmtPct(c.percentual) }}
-                <span v-if="c.meses > 1" class="block text-[10px] text-slate-400">somando {{ c.meses }} meses</span>
+                <span v-if="c.meses > 1 && c.produto !== 'guia'" class="block text-[10px] text-slate-400">somando {{ c.meses }} meses</span>
+                <span v-else-if="c.produto === 'guia'" class="block text-[10px] text-slate-400">do plano do guia</span>
               </td>
               <td class="px-3 sm:px-4 py-2.5 text-right text-sm tabular-nums whitespace-nowrap" :class="c.status === 'cancelado' || c.status === 'estornado' ? 'text-slate-400 line-through' : 'text-slate-900 dark:text-white'">
                 {{ fmtBRL(c.valor) }}

@@ -70,6 +70,8 @@ interface NivelRede {
 interface ClienteRede {
   empresa_id: string
   nome: string
+  /** app = cliente do app Agzap; guia = loja do Agzap Guia (link do guia) */
+  produto?: 'app' | 'guia'
   responsavel: string | null
   nivel: number
   indicado_por_id: string | null
@@ -139,6 +141,8 @@ const emit = defineEmits<{
 const toast = useToast()
 
 const linkIndicacao = (codigo: string) => `https://app.agzap.com.br/login?afiliado=${encodeURIComponent(codigo)}`
+// Agzap Guia (07/12/2026): cadastro de loja no guia ligado ao afiliado
+const linkGuia = (codigo: string) => `${enderecoGuia() || 'https://guia.agzap.com.br'}/auth/cadastro?afiliado=${encodeURIComponent(codigo)}`
 const semProtocolo = (url: string) => url.replace(/^https?:\/\//, '')
 
 const afiliados = ref<AfiliadoAdmin[]>([])
@@ -879,6 +883,15 @@ const itemMenu = 'w-full flex items-center gap-2.5 px-3 py-2 text-sm text-left t
                     type="button"
                     role="menuitem"
                     :class="[itemMenu, 'text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800']"
+                    @click="copiar(linkGuia(a.codigo_indicacao), `guia-${a.id}`, `Link do Agzap Guia de ${a.nome} copiado`)"
+                  >
+                    <i class="fa-solid fa-store w-4 text-center text-xs text-slate-400" aria-hidden="true" />
+                    Copiar link do Agzap Guia
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    :class="[itemMenu, 'text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800']"
                     @click="abrirTermos(a)"
                   >
                     <i class="fa-solid fa-file-signature w-4 text-center text-xs text-purple-500" aria-hidden="true" />
@@ -1085,9 +1098,12 @@ const itemMenu = 'w-full flex items-center gap-2.5 px-3 py-2 text-sm text-left t
                                   @click="alternarCliente(a.id, c.empresa_id)"
                                 >
                                   <div class="min-w-0 flex-1 basis-full lg:basis-auto">
-                                    <p class="text-sm text-slate-900 dark:text-white truncate" :title="c.responsavel ? `${c.nome} · ${c.responsavel}` : c.nome">{{ c.nome }}</p>
+                                    <p class="text-sm text-slate-900 dark:text-white truncate" :title="c.responsavel ? `${c.nome} · ${c.responsavel}` : c.nome">
+                                      {{ c.nome }}
+                                      <span v-if="c.produto === 'guia'" class="ml-1 px-1.5 py-0.5 rounded text-[10px] align-middle bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-100 dark:border-amber-500/20">Guia</span>
+                                    </p>
                                     <p class="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                                      <template v-if="c.nivel === 1">pelo link de {{ a.nome }}</template>
+                                      <template v-if="c.nivel === 1">pelo link {{ c.produto === 'guia' ? 'do guia ' : '' }}de {{ a.nome }}</template>
                                       <template v-else>indicado por {{ c.indicado_por_nome || '—' }}</template>
                                       em {{ fmtData(c.indicado_em) }}
                                       <template v-if="c.diretos"> · indicou {{ c.diretos }}</template>
@@ -1311,6 +1327,22 @@ const itemMenu = 'w-full flex items-center gap-2.5 px-3 py-2 text-sm text-left t
                             @click="copiar(linkIndicacao(a.codigo_indicacao), `link-${a.id}`, `Link de indicação de ${a.nome} copiado`)"
                           >
                             <i class="fa-solid text-[11px]" :class="copiado === `link-${a.id}` ? 'fa-check' : 'fa-copy'" aria-hidden="true" />
+                          </button>
+                        </dd>
+                      </div>
+                      <div class="min-w-0">
+                        <dt class="text-[11px] text-slate-500 dark:text-slate-400">Link do Agzap Guia</dt>
+                        <dd class="flex items-center gap-1.5 min-w-0">
+                          <span class="text-xs text-slate-700 dark:text-slate-300 truncate min-w-0" :title="linkGuia(a.codigo_indicacao)">{{ semProtocolo(linkGuia(a.codigo_indicacao)) }}</span>
+                          <button
+                            type="button"
+                            class="shrink-0 size-7 rounded flex items-center justify-center transition-colors"
+                            :class="copiado === `guia-${a.id}` ? 'text-emerald-500' : 'text-slate-400 hover:text-purple-600 dark:hover:text-purple-400 hover:bg-slate-100 dark:hover:bg-white/5'"
+                            aria-label="Copiar link do Agzap Guia"
+                            title="Copiar link do Agzap Guia"
+                            @click="copiar(linkGuia(a.codigo_indicacao), `guia-${a.id}`, `Link do Agzap Guia de ${a.nome} copiado`)"
+                          >
+                            <i class="fa-solid text-[11px]" :class="copiado === `guia-${a.id}` ? 'fa-check' : 'fa-copy'" aria-hidden="true" />
                           </button>
                         </dd>
                       </div>

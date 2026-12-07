@@ -325,13 +325,15 @@ export const useAdminClientes = () => {
       // Só vai no corpo para cliente com parceiro; ausente preserva o valor.
       preco_anual?: number | null
       nao_pagante?: boolean
+      // Valores dos planos só deste cliente (linhas mudadas no modal)
+      precos_planos?: { codigo: string; mensal: number | null; anual: number | null }[]
     },
   ) => {
     const resp = await $fetch<{ success: boolean }>('/api/admin/editar', { method: 'POST', body: { clienteId: id, ...dados }, headers: await getAuthHeaders() })
     if (!resp.success) throw new Error('Erro ao editar')
     const c = clientes.value.find(x => x.id === id)
     if (c) {
-      const { preco_anual, ...demaisDados } = dados
+      const { preco_anual, precos_planos: _precosPlanos, ...demaisDados } = dados
       Object.assign(c, demaisDados)
       if (preco_anual !== undefined) c.subscription_price_anual = preco_anual
     }

@@ -128,7 +128,8 @@ function situacaoBadge(c: AdminCliente): { text: string; title: string; cls: str
     const ate = venc ? formatDate(venc) : ''
     return {
       text: 'Cancelou',
-      title: ate ? `Cliente cancelou a assinatura no Stripe · acesso até ${ate}` : 'Cliente cancelou a assinatura no Stripe',
+      // Vale para a Stripe e para o Pix Automático (o app grava o mesmo cancel_at_period_end)
+      title: ate ? `Cliente cancelou a assinatura (cartão ou Pix Automático) · acesso até ${ate}` : 'Cliente cancelou a assinatura (cartão ou Pix Automático)',
       cls: 'bg-orange-50 text-orange-700 dark:bg-orange-500/10 dark:text-orange-300',
       icon: 'fa-ban',
     }

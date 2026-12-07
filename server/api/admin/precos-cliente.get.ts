@@ -60,6 +60,10 @@ export default defineEventHandler(async (event) => {
   return {
     planoCodigo: e.plano_codigo ?? null,
     telaDePlanos,
+    // Valor gravado na conta (o do plano em que ela está; na conta antiga, o que ela paga). Usado
+    // pela aba "Link de pagamento" do "Renovar assinatura" (07/12/2026).
+    subscriptionPlan: e.subscription_plan ?? null,
+    precoConta: { mensal: positivo(e.subscription_price), anual: positivo(e.subscription_price_anual) },
     planos: (planosR.data ?? []).map((p) => {
       const proprio = proprios.get(p.codigo)
       return {

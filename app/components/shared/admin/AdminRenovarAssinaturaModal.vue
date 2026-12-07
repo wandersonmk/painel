@@ -15,10 +15,14 @@ const props = defineProps<{
   // na mesma regra da coluna "Vencimento" (getDataVencimento).
   // cobranca_stripe = tem assinatura viva no Stripe (`sub_…`).
   // parceiro_nome: cliente de parceiro mantém o valor que o parceiro definiu.
-  assinatura?: { subscription_status?: string | null; subscription_plan?: string | null; plano_codigo?: string | null; subscription_renews_at?: string | null; trial_ends_at?: string | null; cobranca_stripe?: boolean | null; parceiro_nome?: string | null; created_at?: string | null } | null
+  assinatura?: { subscription_status?: string | null; subscription_plan?: string | null; subscription_period?: string | null; plano_codigo?: string | null; subscription_renews_at?: string | null; trial_ends_at?: string | null; cobranca_stripe?: boolean | null; parceiro_nome?: string | null; created_at?: string | null } | null
+  // WhatsApp do cadastro: a aba "Link de pagamento" abre a conversa com ele
+  clienteWhatsapp?: string | null
 }>()
 const emit = defineEmits<{
   close: []
+  // A aba "Link de pagamento" mudou o valor da conta ou o cliente pagou: a lista recarrega
+  atualizado: []
   // abater = quanto do saldo de indicação foi usado nesta renovação (0 = nada)
   // ancora = de onde o novo período conta: vencimento atual ou hoje
   // vencimentoEm = data escolhida do novo vencimento ('AAAA-MM-DD'); null = usa a âncora
@@ -48,6 +52,16 @@ const testes = [
 const MESES: Record<string, number> = { '1month': 1, '6months': 6, '12months': 12 }
 
 const selected = ref<string>('1month')
+
+// Abas (07/12/2026): "Renovar agora" (a renovação de sempre) e "Link de pagamento" (Pix Automático
+// gerado pelo app para o cliente pagar). Cada abertura começa em "Renovar agora".
+type Aba = 'renovar' | 'link'
+const aba = ref<Aba>('renovar')
+const abas: { id: Aba; label: string; icon: string }[] = [
+  { id: 'renovar', label: 'Renovar agora', icon: 'fa-rotate' },
+  { id: 'link', label: 'Link de pagamento', icon: 'fa-link' },
+]
+watch(() => [props.show, props.clienteId], ([s]) => { if (s) aba.value = 'renovar' })
 
 // Plano de assinatura aplicado junto da renovação (limites e módulos dele).
 // Básico (planoConta null) renova sem plano: a conta continua com os módulos e
@@ -424,7 +438,40 @@ const classeCampo = 'h-9 w-full rounded-lg border bg-white px-2.5 text-sm tabula
 
 <template>
   <BaseModal :show="show" title="Renovar assinatura" max-width="max-w-5xl" @close="$emit('close')">
-    <form class="space-y-5" @submit.prevent="handleSubmit">
+    <div class="-mt-2 mb-5 flex gap-5 border-b border-slate-200 dark:border-slate-800" role="tablist" aria-label="Como renovar">
+      <button
+        v-for="t in abas"
+        :key="t.id"
+        type="button"
+        role="tab"
+        :aria-selected="aba === t.id"
+        class="-mb-px inline-flex items-center gap-1.5 border-b-2 px-0.5 py-2.5 text-sm font-normal transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-purple-500/60"
+        :class="aba === t.id
+          ? 'border-purple-600 text-purple-700 dark:text-purple-400'
+          : 'border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'"
+        @click="aba = t.id"
+      >
+        <i :class="['fa-solid', t.icon, 'text-xs']" aria-hidden="true" />
+        {{ t.label }}
+      </button>
+    </div>
+
+    <div v-if="aba === 'link'" class="space-y-5">
+      <p class="-mt-1 text-sm text-slate-600 dark:text-slate-400">
+        Link do Pix Automático para <span class="font-medium text-slate-900 dark:text-white break-words">{{ clienteNome }}</span> pagar
+      </p>
+      <AdminLinkPagamentoPix
+        v-if="clienteId"
+        :key="clienteId"
+        :cliente-id="clienteId"
+        :cliente-nome="clienteNome"
+        :cliente-whatsapp="clienteWhatsapp ?? null"
+        :assinatura="assinatura ?? null"
+        @atualizado="emit('atualizado')"
+      />
+    </div>
+
+    <form v-show="aba === 'renovar'" class="space-y-5" @submit.prevent="handleSubmit">
       <p class="-mt-1 text-sm text-slate-600 dark:text-slate-400">
         Renovando para <span class="font-medium text-slate-900 dark:text-white break-words">{{ clienteNome }}</span>
       </p>

@@ -1195,8 +1195,10 @@ function abrirRenovarDeUso(id: string) {
         :preco-mensal="clienteRenovar?.subscription_price ?? null"
         :preco-anual="clienteRenovar?.subscription_price_anual ?? null"
         :assinatura="clienteRenovar"
+        :cliente-whatsapp="clienteRenovar?.whatsapp ?? null"
         @close="showRenovarModal = false; selectedCliente = null"
         @confirm="confirmRenovar"
+        @atualizado="loadClientes()"
       />
 
       <AdminConfirmacaoModal

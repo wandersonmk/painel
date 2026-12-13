@@ -236,3 +236,70 @@ export function assinaturaGuiaEmDia(a: Pick<AssinaturaGuiaDb, 'status' | 'renova
   if (a.status === 'canceled' || a.status === 'expired') return !!a.renova_em && dias(a.renova_em) >= -1
   return false
 }
+
+// ───────── Anúncios da loja pelo painel (13/12/2026) ─────────
+// O painel vê, cria, edita, remove e modera os anúncios de qualquer loja
+// (guia.catalog_items) com a chave de serviço. Moderação (guia_37): "analise" ou
+// "banido" tira o anúncio do guia na hora (is_published = false) e trava a loja;
+// cada ação fica registrada em guia.moderacoes.
+
+export const COLUNAS_ANUNCIO_GUIA = [
+  'id', 'organization_id', 'kind', 'title', 'description', 'price', 'price_type', 'category',
+  'flavor', 'size', 'duration_minutes', 'brand', 'model', 'version', 'body_type', 'year_manufacture',
+  'year_model', 'mileage', 'fuel', 'transmission', 'color', 'doors', 'plate_end', 'is_published',
+  'is_available', 'is_featured', 'featured_until', 'cover_key', 'photo_count', 'video_count',
+  'pausado_pelo_limite_em', 'created_at', 'updated_at', 'moderacao_status', 'moderacao_motivo',
+  'moderacao_mensagem', 'moderado_em', 'moderado_por', 'moderacao_publicado_antes',
+].join(', ')
+
+/** Motivos de moderação (os mesmos códigos que a tela da loja, no guia, traduz) */
+export const MOTIVOS_MODERACAO_GUIA = ['produto_proibido', 'enganoso', 'improprio', 'outro'] as const
+export type MotivoModeracaoGuia = (typeof MOTIVOS_MODERACAO_GUIA)[number]
+
+export interface FotoAnuncioGuia { id: string; key: string; url: string | null; position: number }
+
+/** Anúncio do banco → tela (capa com o endereço público e as fotos, quando vierem) */
+export function anuncioParaTela(row: Record<string, any>, fotos: FotoAnuncioGuia[] = []) {
+  const { cover_key, ...resto } = row
+  return { ...resto, capa_url: urlPublicaGuia(cover_key), fotos }
+}
+
+/** Fotos de uma lista de anúncios, agrupadas por anúncio e em ordem (a primeira é a capa) */
+export async function fotosDosAnunciosGuia(ids: string[]): Promise<{ porAnuncio: Map<string, FotoAnuncioGuia[]>; error: unknown }> {
+  const porAnuncio = new Map<string, FotoAnuncioGuia[]>()
+  for (const lote of emLotesGuia(ids)) {
+    const { data, error } = await guiaDb()
+      .from('catalog_item_media')
+      .select('id, item_id, storage_key, position, created_at')
+      .in('item_id', lote)
+      .eq('kind', 'photo')
+      .order('position')
+      .order('created_at')
+      .limit(5000)
+    if (error) return { porAnuncio, error }
+    for (const m of (data ?? []) as Array<{ id: string; item_id: string; storage_key: string; position: number }>) {
+      const lista = porAnuncio.get(m.item_id) ?? []
+      lista.push({ id: m.id, key: m.storage_key, url: urlPublicaGuia(m.storage_key), position: m.position })
+      porAnuncio.set(m.item_id, lista)
+    }
+  }
+  return { porAnuncio, error: null }
+}
+
+/**
+ * Erro do banco ao gravar um anúncio. As travas do guia (P0001, 42501) já vêm com a
+ * frase para a tela; violação de regra da tabela vira uma frase genérica.
+ */
+export function falhaAnuncioGuia(error: unknown, contexto: string, mensagem: string) {
+  const e = error as ErroBanco
+  if (e?.code === 'P0001' || e?.code === '42501') {
+    console.error(`[api:admin/guia/${contexto}]`, error)
+    const msg = String(e.message ?? '').trim()
+    if (msg && !/permission denied/i.test(msg)) return { success: false as const, error: msg }
+  }
+  if (e?.code === '23514') {
+    console.error(`[api:admin/guia/${contexto}]`, error)
+    return { success: false as const, error: 'Algum campo está fora do formato aceito. Confira os valores e tente de novo.' }
+  }
+  return falhaGuia(error, contexto, mensagem)
+}

@@ -264,7 +264,7 @@ const inicial = computed(() => (nome.value.trim().charAt(0) || '?').toUpperCase(
               <span v-else class="text-xs text-slate-500">{{ l.nome.charAt(0).toUpperCase() }}</span>
             </span>
             <span class="min-w-0 flex-1">
-              <span class="block text-sm text-slate-800 dark:text-slate-100 truncate">{{ l.nome }}</span>
+              <span class="block text-sm leading-snug text-slate-800 dark:text-slate-100 break-words">{{ l.nome }}</span>
               <span class="block text-[11px] text-slate-500 dark:text-slate-400 truncate">{{ [l.cidade, l.segmento].filter(Boolean).join(' · ') }}</span>
             </span>
             <span class="text-xs tabular-nums text-slate-500 dark:text-slate-400 shrink-0">{{ fmtNum(l.visitas) }} visitas</span>
@@ -284,11 +284,11 @@ const inicial = computed(() => (nome.value.trim().charAt(0) || '?').toUpperCase(
               <span v-else class="text-base text-slate-500 dark:text-slate-400">{{ inicial }}</span>
             </div>
             <div class="min-w-0">
-              <h2 class="text-lg font-medium text-slate-900 dark:text-white truncate">
+              <h2 class="text-lg font-medium leading-snug text-slate-900 dark:text-white break-words">
                 <span v-if="!nome" class="inline-block h-5 w-48 rounded bg-slate-100 dark:bg-white/5 animate-pulse align-middle" />
                 {{ nome }}
               </h2>
-              <p class="text-xs text-slate-500 dark:text-slate-400 truncate">
+              <p class="text-xs text-slate-500 dark:text-slate-400 break-words">
                 <template v-if="loja">
                   {{ [loja.empresa_nome && loja.empresa_nome !== loja.nome ? `Empresa: ${loja.empresa_nome}` : '', [loja.cidade, loja.estado].filter(Boolean).join('/'), loja.segmento].filter(Boolean).join(' · ') }}
                 </template>
@@ -349,7 +349,7 @@ const inicial = computed(() => (nome.value.trim().charAt(0) || '?').toUpperCase(
                 :class="l.organization_id === org ? 'text-purple-700 dark:text-purple-300' : 'text-slate-700 dark:text-slate-200'"
                 @click="escolher(l.organization_id)"
               >
-                <span class="truncate flex-1">{{ l.nome }}</span>
+                <span class="flex-1 min-w-0 leading-snug break-words">{{ l.nome }}</span>
                 <span class="text-[11px] text-slate-500 dark:text-slate-400 truncate max-w-[40%]">{{ l.cidade }}</span>
                 <span class="text-[11px] tabular-nums text-slate-500 dark:text-slate-400 w-20 text-right">{{ fmtNum(l.visitas) }} visitas</span>
               </button>
@@ -501,7 +501,7 @@ const inicial = computed(() => (nome.value.trim().charAt(0) || '?').toUpperCase(
                       <i v-else class="fa-solid text-slate-400 text-xs" :class="TIPO_CATALOGO[x.tipo]?.icone ?? 'fa-tag'" aria-hidden="true" />
                     </div>
                     <div class="min-w-0 flex-1">
-                      <p class="text-sm text-slate-900 dark:text-white truncate">{{ x.titulo }}</p>
+                      <p class="text-sm leading-snug text-slate-900 dark:text-white break-words">{{ x.titulo }}</p>
                       <div class="flex flex-wrap items-center gap-1 mt-0.5">
                         <span class="text-[11px] text-slate-500 dark:text-slate-400">{{ TIPO_CATALOGO[x.tipo]?.rotulo ?? 'Anúncio' }}</span>
                         <span v-if="!x.publicado" :class="[ui.selo, ui.seloNeutro]">Não publicado</span>

@@ -299,7 +299,7 @@ const linkDaLoja = (e: EventoGuia) => (guiaBase.value && e.store?.slug ? `${guia
     <GuiaEventoModal :show="modalAberto" :evento="editando" :locais="props.locais" @close="modalAberto = false" @salvo="atualizarNaLista" />
 
     <!-- Ocultar com motivo -->
-    <GuiaModal :show="!!ocultando" :title="`Ocultar “${ocultando?.title ?? ''}”?`" max-width="max-w-md" :travado="salvandoOculto" @close="ocultando = null">
+    <GuiaModal :show="!!ocultando" :title="`Ocultar “${ocultando?.title ?? ''}”?`" max-width="max-w-xl" :travado="salvandoOculto" @close="ocultando = null">
       <ul class="space-y-1.5 text-sm text-slate-600 dark:text-slate-300 mb-4">
         <li class="flex gap-2"><i class="fa-solid fa-circle text-[5px] mt-2 text-slate-400" aria-hidden="true" />O evento sai do guia e da página da loja na hora.</li>
         <li v-if="ocultando?.organization_id" class="flex gap-2"><i class="fa-solid fa-circle text-[5px] mt-2 text-slate-400" aria-hidden="true" />O lojista vê "Oculto pela administração" e o motivo, e não consegue desfazer.</li>

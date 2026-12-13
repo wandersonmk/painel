@@ -1,10 +1,12 @@
 <script setup lang="ts">
 /**
  * Aba "Lojas" do Guia comercial: as lojas do guia (e as empresas com o guia
- * liberado que ainda não têm loja), com empresa, categoria, cidade, anúncios,
- * guia liberado, vencimento da assinatura do guia e se está no ar. Liga/desliga o
- * guia da empresa (mesma rota do modal Módulos), renova a assinatura do guia (Pix,
- * dinheiro ou cortesia) e cuida do destaque da loja.
+ * liberado que ainda não têm loja). Redesenhada em 13/12/2026 (prévia aprovada pelo
+ * dono): nomes inteiros, cartões do topo que filtram a lista, PDF geral (com o
+ * filtro da tela) e o detalhe da loja num painel lateral (GuiaLojaDetalhe), com a
+ * empresa, a assinatura, o movimento, os anúncios e a moderação.
+ * As janelas de ligar/desligar o guia, renovar, destacar e o menu ⋯ continuam aqui
+ * e servem tanto a lista quanto o detalhe.
  */
 const toast = useToast()
 const ui = guiaUi
@@ -30,10 +32,25 @@ async function carregar() {
 onMounted(carregar)
 defineExpose({ carregar })
 
-// ───────── Filtros ─────────
+// ───────── Filtros (os cartões do topo e a lista de situações filtram igual) ─────────
+type Situacao = 'todas' | 'lojas' | 'liberado' | 'no_ar' | 'anuncios' | 'destaque' | 'vencida' | 'fora' | 'sem_loja' | 'teste' | 'moderados'
+const NOMES_FILTRO: Record<Situacao, string> = {
+  todas: 'Todas as lojas',
+  lojas: 'Lojas criadas',
+  liberado: 'Guia liberado',
+  no_ar: 'No ar no guia',
+  anuncios: 'Com anúncio publicado',
+  destaque: 'Lojas em destaque',
+  vencida: 'Assinatura vencida',
+  fora: 'Fora do guia',
+  sem_loja: 'Sem loja criada',
+  teste: 'Em teste grátis',
+  moderados: 'Com anúncio banido ou em análise',
+}
+
 const busca = ref('')
 const cidade = ref('')
-const situacao = ref<'todas' | 'no_ar' | 'fora' | 'sem_loja' | 'teste' | 'vencida'>('todas')
+const situacao = ref<Situacao>('todas')
 
 const chaveCidade = (l: Pick<LojaGuia, 'cidade' | 'estado'>) => `${normalizarGuia(l.cidade)}|${l.estado}`
 const rotuloCidade = (l: Pick<LojaGuia, 'cidade' | 'estado'>) => [l.cidade, l.estado].filter(Boolean).join('/') || 'Sem cidade'
@@ -49,15 +66,31 @@ const cidades = computed(() => {
   return [...mapa.entries()].map(([valor, c]) => ({ valor, ...c })).sort((a, b) => a.rotulo.localeCompare(b.rotulo, 'pt-BR'))
 })
 
+/** Vencimento da assinatura do guia (textos da coluna "Vencimento" da Agzap) */
+const assinaturaDe = (l: LojaGuia) => situacaoAssinaturaGuia(l.assinatura)
+
+/** A loja entra no filtro de situação? (o mesmo teste dos números dos cartões) */
+function passaSituacao(l: LojaGuia, s: Situacao): boolean {
+  switch (s) {
+    case 'lojas': return l.tem_loja
+    case 'liberado': return l.guia_habilitado
+    case 'no_ar': return l.no_ar
+    case 'anuncios': return l.anuncios_publicados > 0
+    case 'destaque': return destaqueVigenteGuia(l)
+    case 'vencida': return l.tem_loja && !l.assinatura_em_dia
+    case 'fora': return l.tem_loja && !l.no_ar
+    case 'sem_loja': return !l.tem_loja
+    case 'teste': return assinaturaDe(l).emTeste
+    case 'moderados': return l.anuncios_banidos + l.anuncios_analise > 0
+    default: return true
+  }
+}
+
 const filtradas = computed(() => {
   const q = normalizarGuia(busca.value)
   return lojas.value.filter((l) => {
     if (cidade.value && chaveCidade(l) !== cidade.value) return false
-    if (situacao.value === 'no_ar' && !l.no_ar) return false
-    if (situacao.value === 'fora' && (l.no_ar || !l.tem_loja)) return false
-    if (situacao.value === 'sem_loja' && l.tem_loja) return false
-    if (situacao.value === 'teste' && !assinaturaDe(l).emTeste) return false
-    if (situacao.value === 'vencida' && l.assinatura_em_dia) return false
+    if (!passaSituacao(l, situacao.value)) return false
     if (q && !normalizarGuia(`${l.empresa_nome ?? ''} ${l.loja_nome ?? ''} ${l.cidade} ${l.segmento ?? ''} ${l.slug ?? ''}`).includes(q)) return false
     return true
   })
@@ -68,19 +101,53 @@ function limparFiltros() {
   cidade.value = ''
   situacao.value = 'todas'
 }
+/** Cartão do topo: liga o filtro; clicar de novo tira */
+function filtrarPor(s: Situacao) {
+  situacao.value = situacao.value === s ? 'todas' : s
+}
 
 const numeros = computed(() => ({
-  lojas: lojas.value.filter(l => l.tem_loja).length,
-  liberadas: lojas.value.filter(l => l.guia_habilitado).length,
-  noAr: lojas.value.filter(l => l.no_ar).length,
+  lojas: lojas.value.filter(l => passaSituacao(l, 'lojas')).length,
+  liberado: lojas.value.filter(l => passaSituacao(l, 'liberado')).length,
+  no_ar: lojas.value.filter(l => passaSituacao(l, 'no_ar')).length,
   publicados: lojas.value.reduce((s, l) => s + l.anuncios_publicados, 0),
-  destaques: lojas.value.filter(l => destaqueVigenteGuia(l)).length,
-  vencidas: lojas.value.filter(l => l.tem_loja && !l.assinatura_em_dia).length,
+  destaque: lojas.value.filter(l => passaSituacao(l, 'destaque')).length,
+  vencida: lojas.value.filter(l => passaSituacao(l, 'vencida')).length,
 }))
+
+const CARTOES: Array<{ filtro: Situacao; rotulo: string; icone: string; valor: () => number; alerta?: boolean }> = [
+  { filtro: 'lojas', rotulo: 'Lojas criadas', icone: 'fa-store text-purple-500', valor: () => numeros.value.lojas },
+  { filtro: 'liberado', rotulo: 'Guia liberado', icone: 'fa-toggle-on text-emerald-500', valor: () => numeros.value.liberado },
+  { filtro: 'no_ar', rotulo: 'No ar no guia', icone: 'fa-eye text-blue-500', valor: () => numeros.value.no_ar },
+  { filtro: 'anuncios', rotulo: 'Anúncios publicados', icone: 'fa-tags text-amber-500', valor: () => numeros.value.publicados },
+  { filtro: 'destaque', rotulo: 'Lojas em destaque', icone: 'fa-star text-amber-500', valor: () => numeros.value.destaque },
+  { filtro: 'vencida', rotulo: 'Assinatura vencida', icone: 'fa-calendar-xmark text-red-500', valor: () => numeros.value.vencida, alerta: true },
+]
+
+const tituloLista = computed(() => {
+  const n = filtradas.value.length
+  const qtd = `${n} ${n === 1 ? 'loja' : 'lojas'}`
+  if (!temFiltro.value) return `Todas as lojas · ${n}`
+  return situacao.value !== 'todas' ? `${qtd} · ${NOMES_FILTRO[situacao.value].toLowerCase()}` : qtd
+})
 
 // ───────── Auxiliares ─────────
 const nomeEmpresa = (l: LojaGuia) => l.empresa_nome || l.loja_nome || 'Empresa sem nome'
-const inicial = (l: LojaGuia) => nomeEmpresa(l).trim().charAt(0).toUpperCase() || '?'
+const nomeLoja = (l: LojaGuia) => l.loja_nome || nomeEmpresa(l)
+function iniciais(l: LojaGuia) {
+  const t = nomeLoja(l)
+  const ps = t.split(/\s+/).filter(p => p.length > 2)
+  return (ps.length ? ps : t.split(/\s+/)).slice(0, 2).map(p => p.charAt(0)).join('').toUpperCase() || '?'
+}
+const CORES_INICIAIS = [
+  'bg-purple-100 text-purple-700 dark:bg-purple-500/15 dark:text-purple-300',
+  'bg-blue-100 text-blue-700 dark:bg-blue-500/15 dark:text-blue-300',
+  'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300',
+  'bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300',
+  'bg-pink-100 text-pink-700 dark:bg-pink-500/15 dark:text-pink-300',
+  'bg-slate-100 text-slate-600 dark:bg-white/10 dark:text-slate-300',
+]
+const corIniciais = (l: LojaGuia) => CORES_INICIAIS[[...l.organization_id].reduce((s, c) => s + c.charCodeAt(0), 0) % CORES_INICIAIS.length]
 
 /** Por que a loja não aparece no guia (só dado real) */
 function motivoFora(l: LojaGuia): string {
@@ -92,8 +159,33 @@ function motivoFora(l: LojaGuia): string {
   return 'Fora do guia'
 }
 
-/** Vencimento da assinatura do guia (textos da coluna "Vencimento" da Agzap) */
-const assinaturaDe = (l: LojaGuia) => situacaoAssinaturaGuia(l.assinatura)
+function formaPagamento(l: LojaGuia): string {
+  const s = assinaturaDe(l)
+  if (s.emTeste) return 'Teste grátis'
+  if (s.stripe) return 'Cartão (Stripe)'
+  return l.assinatura ? 'Pix ou dinheiro' : ''
+}
+/** Linha da assinatura: "Em dia · 20 dias", "Vence amanhã", "Vencida há 2 dias" */
+function rotuloAssinatura(l: LojaGuia): { texto: string; cls: string; data: string } {
+  const s = assinaturaDe(l)
+  if (!l.assinatura) return { texto: 'Sem assinatura', cls: 'text-red-600 dark:text-red-400', data: '' }
+  const venc = s.vencimento ? fmtDataGuia(s.vencimento) : ''
+  if (s.dias === null) return { texto: s.foraDoAr ? 'Faça renovação' : 'Sem vencimento', cls: s.cls, data: '' }
+  if (s.dias < 0) {
+    const ha = -s.dias
+    return { texto: `Vencida há ${ha} ${ha === 1 ? 'dia' : 'dias'}`, cls: 'text-red-600 dark:text-red-400', data: `Venceu ${venc}` }
+  }
+  if (s.dias === 0) return { texto: 'Vence hoje', cls: 'text-amber-700 dark:text-amber-400', data: `Vence ${venc}` }
+  if (s.dias === 1) return { texto: 'Vence amanhã', cls: 'text-amber-700 dark:text-amber-400', data: `Vence ${venc}` }
+  if (s.dias <= 3) return { texto: `Vence em ${s.dias} dias`, cls: 'text-amber-700 dark:text-amber-400', data: `Vence ${venc}` }
+  return { texto: `Em dia · ${s.dias} dias`, cls: 'text-slate-700 dark:text-slate-200', data: `Vence ${venc}` }
+}
+/** Renovar aparece na linha quando a assinatura venceu ou vence em até 3 dias */
+function pedeRenovar(l: LojaGuia): boolean {
+  if (!l.tem_loja && !l.assinatura) return false
+  const s = assinaturaDe(l)
+  return !l.assinatura || s.foraDoAr || (s.dias !== null && s.dias <= 3)
+}
 
 /** Loja no ar com o estado atual (mesma regra da rota) */
 function calcularNoAr(l: LojaGuia): boolean {
@@ -105,7 +197,7 @@ function paraAlvo(l: LojaGuia): AlvoGuia {
     tipo: 'loja',
     id: l.organization_id,
     organization_id: l.organization_id,
-    titulo: l.loja_nome || nomeEmpresa(l),
+    titulo: nomeLoja(l),
     tipo_catalogo: null,
     loja_nome: l.loja_nome,
     empresa_nome: l.empresa_nome,
@@ -121,6 +213,25 @@ function paraAlvo(l: LojaGuia): AlvoGuia {
 
 function aplicarDestaque(orgId: string, estado: EstadoDestaqueGuia) {
   lojas.value = lojas.value.map(l => (l.organization_id === orgId ? { ...l, ...estado } : l))
+}
+
+// ───────── Detalhe da loja (painel lateral) ─────────
+const aberta = ref<string | null>(null)
+/** A loja do painel vem da lista (assinatura, destaque e guia mudam aqui e lá ao mesmo tempo) */
+const lojaAberta = computed(() => lojas.value.find(l => l.organization_id === aberta.value) ?? null)
+// As setas andam na lista filtrada; se a loja aberta saiu do filtro, andam na lista toda
+const listaDasSetas = computed(() => (filtradas.value.some(l => l.organization_id === aberta.value) ? filtradas.value : lojas.value))
+const posicaoAberta = computed(() => {
+  const i = listaDasSetas.value.findIndex(l => l.organization_id === aberta.value)
+  return { atual: i + 1, total: listaDasSetas.value.length }
+})
+function andar(passo: number) {
+  const i = listaDasSetas.value.findIndex(l => l.organization_id === aberta.value)
+  const alvo = listaDasSetas.value[i + passo]
+  if (alvo) aberta.value = alvo.organization_id
+}
+function aoContar(org: string, c: Pick<LojaGuia, 'anuncios' | 'anuncios_publicados' | 'anuncios_analise' | 'anuncios_banidos' | 'banimentos'>) {
+  lojas.value = lojas.value.map(l => (l.organization_id === org ? { ...l, ...c } : l))
 }
 
 // ───────── Guia liberado (public.empresas.guia_habilitado) ─────────
@@ -145,6 +256,10 @@ const itensConfirmarGuia = computed(() => {
     'Nada muda no app da Agzap.',
   ]
 })
+
+function pedirGuia(l: LojaGuia, ligar: boolean) {
+  confirmarGuia.value = { loja: l, ligar }
+}
 
 async function salvarGuia() {
   const c = confirmarGuia.value
@@ -179,7 +294,7 @@ async function tirarDestaque() {
   try {
     const estado = await guiaApi<EstadoDestaqueGuia>('/api/admin/guia/destaque', { method: 'POST', body: { tipo: 'loja', id: l.organization_id, acao: 'tirar' } })
     aplicarDestaque(l.organization_id, estado)
-    toast.success(`Destaque removido: ${l.loja_nome || nomeEmpresa(l)}`)
+    toast.success(`Destaque removido: ${nomeLoja(l)}`)
     tirando.value = null
   } catch (e) {
     toast.error(mensagemGuia(e, 'Não foi possível tirar o destaque.'))
@@ -244,6 +359,7 @@ async function liberarApp() {
 /** Abre Clientes com o modal Módulos desta empresa (admin.vue lê ?modulos=) */
 function abrirModulosApp(l: LojaGuia) {
   menuLoja.value = null
+  aberta.value = null
   navigateTo({ path: '/admin', query: { modulos: l.organization_id } })
 }
 
@@ -262,6 +378,59 @@ const modoNovaEmpresa = ref<'convite' | 'cadastro'>('convite')
 function abrirNovaEmpresa(modo: 'convite' | 'cadastro') {
   modoNovaEmpresa.value = modo
   novaEmpresa.value = modo
+}
+
+// ───────── PDF geral (as lojas da lista, com o filtro da tela) ─────────
+const gerandoPdf = ref(false)
+async function exportarPdf() {
+  if (gerandoPdf.value) return
+  gerandoPdf.value = true
+  try {
+    const lista = filtradas.value
+    const partes = [
+      situacao.value !== 'todas' ? NOMES_FILTRO[situacao.value] : '',
+      cidade.value ? cidades.value.find(c => c.valor === cidade.value)?.rotulo ?? '' : '',
+      busca.value ? `busca "${busca.value}"` : '',
+    ].filter(Boolean)
+    const vencidas = lista.filter(l => passaSituacao(l, 'vencida')).length
+    await pdfLojasGuia({
+      filtro: partes.length ? partes.join(' · ') : 'Todas as lojas',
+      numeros: [
+        { rotulo: 'Lojas criadas', valor: lista.filter(l => l.tem_loja).length },
+        { rotulo: 'Guia liberado', valor: lista.filter(l => l.guia_habilitado).length },
+        { rotulo: 'No ar', valor: lista.filter(l => l.no_ar).length },
+        { rotulo: 'Anúncios no ar', valor: lista.reduce((s, l) => s + l.anuncios_publicados, 0) },
+        { rotulo: 'Em destaque', valor: lista.filter(l => destaqueVigenteGuia(l)).length },
+        { rotulo: 'Vencidas', valor: vencidas, alerta: vencidas > 0 },
+      ],
+      linhas: lista.map((l) => {
+        const a = rotuloAssinatura(l)
+        const s = assinaturaDe(l)
+        const alertas = [
+          l.anuncios_banidos ? `${l.anuncios_banidos} ${l.anuncios_banidos === 1 ? 'banido' : 'banidos'}` : '',
+          l.anuncios_analise ? `${l.anuncios_analise} em análise` : '',
+        ].filter(Boolean).join(' · ')
+        const cor: CorTextoPdf = !l.assinatura || s.foraDoAr ? 'vermelho' : s.dias !== null && s.dias <= 3 ? 'amarelo' : 'normal'
+        return {
+          loja: nomeLoja(l),
+          empresa: l.empresa_nome && l.empresa_nome !== nomeLoja(l) ? l.empresa_nome : (l.tem_loja ? '' : 'Sem loja criada'),
+          cidade: rotuloCidade(l),
+          anuncios: l.tem_loja ? (l.anuncios ? `${l.anuncios_publicados} de ${l.anuncios}` : '0') : '—',
+          anunciosAlerta: alertas,
+          assinatura: a.data || a.texto,
+          assinaturaCor: cor,
+          assinaturaForma: formaPagamento(l),
+          noGuia: l.no_ar ? (destaqueVigenteGuia(l) ? 'No ar · destaque' : 'No ar') : `Fora · ${motivoFora(l).toLowerCase()}`,
+          noGuiaCor: (l.no_ar ? 'verde' : 'vermelho') as CorTextoPdf,
+          atencao: (l.tem_loja && !l.assinatura_em_dia) || l.anuncios_banidos > 0,
+        }
+      }),
+    })
+  } catch (e) {
+    toast.error(mensagemGuia(e, 'Não foi possível gerar o PDF.'))
+  } finally {
+    gerandoPdf.value = false
+  }
 }
 </script>
 
@@ -282,51 +451,71 @@ function abrirNovaEmpresa(modo: 'convite' | 'cadastro') {
       </div>
     </div>
 
-    <!-- Números -->
+    <!-- Números (clicar filtra a lista) -->
     <div class="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-3">
-      <div v-for="n in [
-        { rotulo: 'Lojas criadas', valor: numeros.lojas, icone: 'fa-store text-purple-500' },
-        { rotulo: 'Guia liberado', valor: numeros.liberadas, icone: 'fa-toggle-on text-emerald-500' },
-        { rotulo: 'No ar no guia', valor: numeros.noAr, icone: 'fa-eye text-blue-500' },
-        { rotulo: 'Anúncios publicados', valor: numeros.publicados, icone: 'fa-tags text-amber-500' },
-        { rotulo: 'Lojas em destaque', valor: numeros.destaques, icone: 'fa-star text-amber-500' },
-        { rotulo: 'Assinatura vencida', valor: numeros.vencidas, icone: 'fa-calendar-xmark text-red-500' },
-      ]" :key="n.rotulo" :class="[ui.card, 'px-4 py-3']">
-        <p class="text-xs text-slate-500 dark:text-slate-400 flex items-center gap-1.5"><i class="fa-solid text-[11px]" :class="n.icone" aria-hidden="true" />{{ n.rotulo }}</p>
-        <p class="mt-1 text-xl font-medium tabular-nums text-slate-900 dark:text-white">
-          <span v-if="carregando" class="inline-block h-6 w-10 rounded bg-slate-100 dark:bg-white/5 animate-pulse align-middle" />
-          <template v-else>{{ n.valor }}</template>
-        </p>
-      </div>
+      <button
+        v-for="c in CARTOES"
+        :key="c.filtro"
+        type="button"
+        :aria-pressed="situacao === c.filtro"
+        class="text-left rounded-md border px-4 py-3 transition-colors"
+        :class="situacao === c.filtro
+          ? 'border-purple-600 bg-purple-50 dark:bg-purple-500/10 ring-1 ring-purple-600'
+          : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm dark:shadow-none hover:border-purple-300 dark:hover:border-purple-500/40'"
+        @click="filtrarPor(c.filtro)"
+      >
+        <span class="text-xs flex items-center gap-1.5" :class="situacao === c.filtro ? 'text-purple-700 dark:text-purple-300' : 'text-slate-500 dark:text-slate-400'">
+          <i class="fa-solid text-[11px]" :class="c.icone" aria-hidden="true" />{{ c.rotulo }}
+        </span>
+        <span class="mt-1 flex items-baseline justify-between gap-2">
+          <span class="text-xl font-medium tabular-nums" :class="c.alerta && c.valor() > 0 ? 'text-red-600 dark:text-red-400' : 'text-slate-900 dark:text-white'">
+            <span v-if="carregando" class="inline-block h-6 w-10 rounded bg-slate-100 dark:bg-white/5 animate-pulse align-middle" />
+            <template v-else>{{ c.valor() }}</template>
+          </span>
+          <span class="text-[11px]" :class="situacao === c.filtro ? 'text-purple-700 dark:text-purple-300' : 'text-slate-400'">{{ situacao === c.filtro ? 'Filtrando' : 'Filtrar' }}</span>
+        </span>
+      </button>
     </div>
 
     <!-- Busca e filtros -->
     <div class="flex flex-wrap items-center gap-2">
       <div class="relative w-full sm:w-72">
         <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-xs text-slate-400" aria-hidden="true" />
-        <input v-model="busca" type="search" :class="[ui.input, 'pl-8']" placeholder="Buscar empresa, loja, categoria...">
+        <input v-model="busca" type="search" :class="[ui.input, 'pl-8']" placeholder="Buscar empresa, loja, categoria..." aria-label="Buscar loja">
       </div>
-      <select v-model="cidade" :class="[ui.input, 'w-auto min-w-0 flex-1 sm:flex-none sm:w-56']" aria-label="Filtrar por cidade">
+      <select v-model="cidade" :class="[ui.input, 'w-auto min-w-0 flex-1 sm:flex-none sm:w-52']" aria-label="Filtrar por cidade">
         <option value="">Todas as cidades</option>
         <option v-for="c in cidades" :key="c.valor" :value="c.valor">{{ c.rotulo }} ({{ c.n }})</option>
       </select>
-      <select v-model="situacao" :class="[ui.input, 'w-auto min-w-0 flex-1 sm:flex-none sm:w-48']" aria-label="Filtrar por situação">
-        <option value="todas">Todas as situações</option>
-        <option value="no_ar">No ar no guia</option>
-        <option value="fora">Fora do guia</option>
-        <option value="sem_loja">Sem loja criada</option>
-        <option value="teste">Em teste grátis</option>
-        <option value="vencida">Assinatura vencida</option>
+      <select v-model="situacao" :class="[ui.input, 'w-auto min-w-0 flex-1 sm:flex-none sm:w-56']" aria-label="Filtrar por situação">
+        <option v-for="(rotulo, valor) in NOMES_FILTRO" :key="valor" :value="valor">{{ valor === 'todas' ? 'Todas as situações' : rotulo }}</option>
       </select>
-      <button v-if="temFiltro" type="button" class="text-xs font-normal text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 underline" @click="limparFiltros">Limpar</button>
-      <button type="button" :class="[ui.botao, 'w-10 px-0 ml-auto']" :disabled="carregando" aria-label="Atualizar" title="Atualizar" @click="carregar">
-        <i class="fa-solid fa-arrows-rotate text-sm" :class="{ 'animate-spin': carregando }" aria-hidden="true" />
-      </button>
+      <span v-if="situacao !== 'todas'" class="inline-flex items-center gap-1.5 h-8 pl-3 pr-1.5 rounded-full bg-purple-600 text-white text-xs">
+        Filtro: {{ NOMES_FILTRO[situacao] }}
+        <button type="button" class="size-5 rounded-full bg-white/20 hover:bg-white/30 flex items-center justify-center" aria-label="Tirar o filtro" @click="situacao = 'todas'">
+          <i class="fa-solid fa-xmark text-[10px]" aria-hidden="true" />
+        </button>
+      </span>
+      <button v-if="temFiltro" type="button" class="text-xs font-normal text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 underline" @click="limparFiltros">Limpar tudo</button>
+      <div class="flex gap-2 ml-auto">
+        <button type="button" :class="ui.botao" :disabled="carregando || gerandoPdf || !filtradas.length" @click="exportarPdf">
+          <i class="fa-solid text-xs" :class="gerandoPdf ? 'fa-circle-notch animate-spin' : 'fa-file-pdf text-red-600'" aria-hidden="true" />
+          {{ temFiltro ? `Exportar PDF (${filtradas.length} ${filtradas.length === 1 ? 'loja' : 'lojas'})` : 'Exportar PDF' }}
+        </button>
+        <button type="button" :class="[ui.botao, 'w-10 px-0']" :disabled="carregando" aria-label="Atualizar" title="Atualizar" @click="carregar">
+          <i class="fa-solid fa-arrows-rotate text-sm" :class="{ 'animate-spin': carregando }" aria-hidden="true" />
+        </button>
+      </div>
     </div>
 
     <GuiaErroCarga v-if="erro" :mensagem="erro" :configuracao="erroConfig" @tentar="carregar" />
 
-    <div v-else :class="ui.card">
+    <div v-else :class="[ui.card, 'overflow-hidden']">
+      <div class="flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-b border-slate-100 dark:border-slate-800">
+        <p class="text-[15px] font-medium text-slate-900 dark:text-white">{{ tituloLista }}</p>
+        <p class="text-xs text-slate-500 dark:text-slate-400">Clique na loja para ver tudo dela: dados, assinatura e anúncios</p>
+      </div>
+
       <!-- Carregando -->
       <div v-if="carregando && !lojas.length" class="p-4 space-y-3">
         <div v-for="i in 4" :key="i" class="flex items-center gap-3">
@@ -353,145 +542,129 @@ function abrirNovaEmpresa(modo: 'convite' | 'cadastro') {
       </div>
 
       <template v-else>
-        <!-- Cabeçalho (telas largas) -->
-        <div class="hidden xl:flex items-center gap-3 px-4 py-2 border-b border-slate-100 dark:border-slate-800 bg-slate-50/60 dark:bg-white/[0.02]">
-          <span :class="[ui.colHead, 'flex-1 min-w-0 pl-[3.25rem]']">Empresa e loja</span>
-          <span :class="[ui.colHead, 'hidden 2xl:block w-40 shrink-0']">Categoria</span>
-          <span :class="[ui.colHead, 'hidden 2xl:block w-36 shrink-0']">Cidade</span>
-          <span :class="[ui.colHead, 'hidden 2xl:block w-24 shrink-0 text-right']">Anúncios</span>
-          <span :class="[ui.colHead, 'w-28 shrink-0']">Guia</span>
-          <span :class="[ui.colHead, 'w-44 shrink-0']">Vencimento</span>
-          <span :class="[ui.colHead, 'w-36 shrink-0']">No guia</span>
-          <span :class="[ui.colHead, 'w-52 shrink-0 text-right']">Destaque</span>
-          <span class="w-8 shrink-0" aria-hidden="true" />
+        <!-- Telas largas: tabela -->
+        <div class="hidden lg:block overflow-x-auto">
+          <table class="w-full text-sm">
+            <thead>
+              <tr class="bg-slate-50/60 dark:bg-white/[0.02] border-b border-slate-100 dark:border-slate-800">
+                <th scope="col" :class="[ui.colHead, 'text-left font-medium px-4 py-2 w-[33%]']">Loja e empresa</th>
+                <th scope="col" :class="[ui.colHead, 'text-left font-medium px-3 py-2 w-[12%]']">Anúncios</th>
+                <th scope="col" :class="[ui.colHead, 'text-left font-medium px-3 py-2 w-[18%]']">Assinatura</th>
+                <th scope="col" :class="[ui.colHead, 'text-left font-medium px-3 py-2 w-[15%]']">No guia</th>
+                <th scope="col" :class="[ui.colHead, 'text-left font-medium px-3 py-2 w-[10%]']">Destaque</th>
+                <th scope="col" :class="[ui.colHead, 'text-right font-medium px-4 py-2 w-[12%]']">Ações</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+              <tr
+                v-for="l in filtradas"
+                :key="l.organization_id"
+                class="cursor-pointer hover:bg-slate-50 dark:hover:bg-white/[0.03] transition-colors"
+                :class="{ 'bg-purple-50/50 dark:bg-purple-500/[0.06]': aberta === l.organization_id }"
+                @click="aberta = l.organization_id"
+              >
+                <!-- Loja e empresa -->
+                <td class="px-4 py-3 align-top">
+                  <div class="flex items-start gap-3">
+                    <div class="size-10 rounded-md overflow-hidden flex items-center justify-center shrink-0 text-[13px] font-medium" :class="l.logo_url ? 'bg-slate-100 dark:bg-white/5' : corIniciais(l)">
+                      <img v-if="l.logo_url" :src="l.logo_url" :alt="''" class="size-full object-contain p-0.5" loading="lazy">
+                      <span v-else>{{ iniciais(l) }}</span>
+                    </div>
+                    <div class="min-w-0">
+                      <button type="button" class="block text-left text-sm font-medium leading-snug text-slate-900 dark:text-white hover:text-purple-700 dark:hover:text-purple-300 break-words" @click.stop="aberta = l.organization_id">
+                        {{ nomeLoja(l) }}
+                      </button>
+                      <p v-if="l.empresa_nome && l.empresa_nome !== nomeLoja(l)" class="mt-px text-xs text-slate-600 dark:text-slate-300 break-words">Empresa: {{ l.empresa_nome }}</p>
+                      <p class="mt-px text-xs text-slate-500 dark:text-slate-400 break-words">
+                        <template v-if="l.tem_loja">{{ [l.segmento || 'Sem categoria', rotuloCidade(l)].join(' · ') }}</template>
+                        <template v-else>Sem loja criada · {{ rotuloCidade(l) }}</template>
+                      </p>
+                      <div v-if="l.origem_cadastro === 'guia' || l.app_agzap" class="mt-1 flex flex-wrap gap-1">
+                        <span v-if="l.origem_cadastro === 'guia'" :class="[ui.selo, ui.seloRoxo]" title="Cadastro feito pelo guia">Veio pelo guia</span>
+                        <span v-if="l.app_agzap" :class="[ui.selo, ui.seloVerde]" title="Tem acesso ao app Agzap"><i class="fa-solid fa-mobile-screen-button text-[9px]" aria-hidden="true" />App Agzap</span>
+                      </div>
+                    </div>
+                  </div>
+                </td>
+                <!-- Anúncios -->
+                <td class="px-3 py-3 align-top">
+                  <template v-if="l.tem_loja">
+                    <p class="text-slate-900 dark:text-white tabular-nums">{{ l.anuncios_publicados }} {{ l.anuncios_publicados === 1 ? 'publicado' : 'publicados' }}</p>
+                    <p class="text-xs text-slate-500 dark:text-slate-400 tabular-nums">{{ l.anuncios ? `de ${l.anuncios}` : 'nenhum cadastrado' }}<template v-if="l.max_anuncios !== null"> · máx. {{ l.max_anuncios }}</template></p>
+                    <p v-if="l.anuncios_banidos" class="text-xs text-red-600 dark:text-red-400">{{ l.anuncios_banidos }} {{ l.anuncios_banidos === 1 ? 'banido' : 'banidos' }}</p>
+                    <p v-if="l.anuncios_analise" class="text-xs text-amber-700 dark:text-amber-400">{{ l.anuncios_analise }} em análise</p>
+                  </template>
+                  <span v-else class="text-slate-400">—</span>
+                </td>
+                <!-- Assinatura -->
+                <td class="px-3 py-3 align-top">
+                  <template v-if="l.tem_loja || l.assinatura">
+                    <p :class="rotuloAssinatura(l).cls">{{ rotuloAssinatura(l).texto }}</p>
+                    <p v-if="rotuloAssinatura(l).data" class="text-xs text-slate-500 dark:text-slate-400">{{ rotuloAssinatura(l).data }}</p>
+                    <p v-if="formaPagamento(l)" class="text-xs" :class="assinaturaDe(l).emTeste ? 'text-purple-600 dark:text-purple-300' : 'text-slate-500 dark:text-slate-400'">{{ formaPagamento(l) }}</p>
+                  </template>
+                  <span v-else class="text-slate-400">—</span>
+                </td>
+                <!-- No guia -->
+                <td class="px-3 py-3 align-top">
+                  <span v-if="l.no_ar" :class="[ui.selo, ui.seloVerde]"><i class="fa-solid fa-eye text-[9px]" aria-hidden="true" />No ar</span>
+                  <template v-else>
+                    <span :class="[ui.selo, l.tem_loja ? ui.seloVermelho : ui.seloNeutro]"><i class="fa-solid fa-eye-slash text-[9px]" aria-hidden="true" />Fora do ar</span>
+                    <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">{{ motivoFora(l) }}</p>
+                  </template>
+                </td>
+                <!-- Destaque -->
+                <td class="px-3 py-3 align-top">
+                  <span v-if="destaqueVigenteGuia(l)" :class="[ui.selo, ui.seloAmarelo]" :title="situacaoDestaque(l).rotulo">
+                    <i class="fa-solid fa-star text-[9px]" aria-hidden="true" />{{ l.featured_until ? `até ${fmtDataGuia(l.featured_until, 'diaMes')}` : 'sem prazo' }}
+                  </span>
+                  <span v-else-if="l.is_featured" :class="[ui.selo, ui.seloNeutro]">Vencido</span>
+                  <span v-else class="text-slate-400">—</span>
+                </td>
+                <!-- Ações -->
+                <td class="px-4 py-3 align-top">
+                  <div class="flex justify-end items-center gap-1">
+                    <button
+                      v-if="pedeRenovar(l)"
+                      type="button"
+                      class="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-md text-xs border border-purple-200 dark:border-purple-500/30 bg-purple-50 dark:bg-purple-500/10 text-purple-700 dark:text-purple-300 hover:bg-purple-100 dark:hover:bg-purple-500/15"
+                      title="Renovar a assinatura do guia"
+                      @click.stop="renovando = l"
+                    >Renovar</button>
+                    <button type="button" :class="ui.icone" :aria-label="`Abrir ${nomeLoja(l)}`" @click.stop="aberta = l.organization_id">
+                      <i class="fa-solid fa-chevron-right text-xs" aria-hidden="true" />
+                    </button>
+                  </div>
+                </td>
+              </tr>
+            </tbody>
+          </table>
         </div>
 
-        <ul class="divide-y divide-slate-100 dark:divide-slate-800">
-          <li v-for="l in filtradas" :key="l.organization_id" class="flex flex-col xl:flex-row xl:items-center gap-3 px-3 sm:px-4 py-3">
-            <!-- Empresa e loja -->
-            <div class="flex items-center gap-3 min-w-0 flex-1">
-              <div class="size-10 rounded-md overflow-hidden bg-slate-100 dark:bg-white/5 flex items-center justify-center shrink-0">
-                <img v-if="l.logo_url" :src="l.logo_url" :alt="l.loja_nome || ''" class="size-full object-contain p-0.5" loading="lazy">
-                <span v-else class="text-sm text-slate-500 dark:text-slate-400">{{ inicial(l) }}</span>
+        <!-- Celular e telas médias: cartões -->
+        <ul class="lg:hidden divide-y divide-slate-100 dark:divide-slate-800">
+          <li v-for="l in filtradas" :key="l.organization_id">
+            <div role="button" tabindex="0" class="flex items-start gap-3 px-3 sm:px-4 py-3 cursor-pointer hover:bg-slate-50 dark:hover:bg-white/[0.03]" @click="aberta = l.organization_id" @keydown.enter.prevent="aberta = l.organization_id">
+              <div class="size-10 rounded-md overflow-hidden flex items-center justify-center shrink-0 text-[13px] font-medium" :class="l.logo_url ? 'bg-slate-100 dark:bg-white/5' : corIniciais(l)">
+                <img v-if="l.logo_url" :src="l.logo_url" :alt="''" class="size-full object-contain p-0.5" loading="lazy">
+                <span v-else>{{ iniciais(l) }}</span>
               </div>
-              <div class="min-w-0">
-                <p class="text-sm font-medium text-slate-900 dark:text-white truncate">{{ nomeEmpresa(l) }}</p>
-                <p class="text-xs text-slate-500 dark:text-slate-400 truncate">
-                  <template v-if="l.tem_loja">
-                    Loja: {{ l.loja_nome }}<span v-if="l.slug" class="text-slate-400"> · /loja/{{ l.slug }}</span>
-                  </template>
-                  <template v-else>Sem loja criada</template>
-                </p>
-                <!-- O que não cabe nas colunas desta largura -->
-                <p class="2xl:hidden text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                  {{ l.segmento || 'Sem categoria' }} · {{ rotuloCidade(l) }} · {{ l.anuncios_publicados }}/{{ l.anuncios }} anúncios
-                </p>
-                <div v-if="l.origem_cadastro === 'guia' || l.app_agzap" class="mt-1 flex flex-wrap gap-1">
-                  <span v-if="l.origem_cadastro === 'guia'" :class="[ui.selo, ui.seloRoxo]" title="Cadastro feito pelo guia">Veio pelo guia</span>
-                  <span v-if="l.app_agzap" :class="[ui.selo, ui.seloVerde]" title="Tem acesso ao app Agzap"><i class="fa-solid fa-mobile-screen-button text-[9px]" aria-hidden="true" />App Agzap</span>
+              <div class="min-w-0 flex-1">
+                <p class="text-sm font-medium leading-snug text-slate-900 dark:text-white break-words">{{ nomeLoja(l) }}</p>
+                <p v-if="l.empresa_nome && l.empresa_nome !== nomeLoja(l)" class="text-xs text-slate-600 dark:text-slate-300 break-words">Empresa: {{ l.empresa_nome }}</p>
+                <p class="text-xs text-slate-500 dark:text-slate-400 break-words">{{ l.tem_loja ? [l.segmento || 'Sem categoria', rotuloCidade(l)].join(' · ') : `Sem loja criada · ${rotuloCidade(l)}` }}</p>
+                <div class="mt-1.5 flex flex-wrap items-center gap-1">
+                  <span v-if="l.no_ar" :class="[ui.selo, ui.seloVerde]">No ar</span>
+                  <span v-else :class="[ui.selo, ui.seloNeutro]">{{ motivoFora(l) }}</span>
+                  <span v-if="l.tem_loja || l.assinatura" class="text-xs" :class="rotuloAssinatura(l).cls">{{ rotuloAssinatura(l).texto }}</span>
+                  <span v-if="l.tem_loja" class="text-xs text-slate-500 dark:text-slate-400">· {{ l.anuncios_publicados }}/{{ l.anuncios }} anúncios</span>
+                  <span v-if="l.anuncios_banidos" :class="[ui.selo, ui.seloVermelho]">{{ l.anuncios_banidos }} {{ l.anuncios_banidos === 1 ? 'banido' : 'banidos' }}</span>
+                  <span v-if="l.anuncios_analise" :class="[ui.selo, ui.seloAmarelo]">{{ l.anuncios_analise }} em análise</span>
+                  <span v-if="destaqueVigenteGuia(l)" :class="[ui.selo, ui.seloAmarelo]"><i class="fa-solid fa-star text-[9px]" aria-hidden="true" />Destaque</span>
                 </div>
               </div>
-              <!-- Mais opções (telas estreitas: na linha da empresa) -->
-              <button type="button" :class="[ui.icone, 'ml-auto xl:hidden']" title="Mais opções" aria-label="Mais opções da empresa" @click="menuLoja = l">
-                <i class="fa-solid fa-ellipsis-vertical text-sm" aria-hidden="true" />
-              </button>
-            </div>
-
-            <div class="hidden 2xl:block w-40 shrink-0 text-sm truncate" :class="l.segmento ? 'text-slate-700 dark:text-slate-200' : 'text-slate-400'">
-              {{ l.segmento || (l.tem_loja ? 'Não escolhida' : '—') }}
-            </div>
-            <div class="hidden 2xl:block w-36 shrink-0 text-sm text-slate-600 dark:text-slate-300 truncate">{{ rotuloCidade(l) }}</div>
-            <div class="hidden 2xl:block w-24 shrink-0 text-right text-sm tabular-nums">
-              <template v-if="l.tem_loja">
-                <span class="text-slate-900 dark:text-white">{{ l.anuncios_publicados }}</span>
-                <span class="text-xs text-slate-400"> / {{ l.anuncios }}</span>
-                <p v-if="l.max_anuncios !== null" class="text-[11px] text-slate-400">máx. {{ l.max_anuncios }}</p>
-              </template>
-              <span v-else class="text-slate-400">—</span>
-            </div>
-
-            <!-- Guia liberado -->
-            <div class="xl:w-28 shrink-0 flex items-center gap-2">
-              <button
-                type="button"
-                role="switch"
-                :aria-checked="l.guia_habilitado"
-                class="relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors"
-                :class="l.guia_habilitado ? 'bg-emerald-500' : 'bg-slate-300 dark:bg-slate-700'"
-                :title="l.guia_habilitado ? 'Desligar o guia desta empresa' : 'Ligar o guia desta empresa'"
-                @click="confirmarGuia = { loja: l, ligar: !l.guia_habilitado }"
-              >
-                <span class="inline-block size-4 rounded-full bg-white shadow transition-transform" :class="l.guia_habilitado ? 'translate-x-[18px]' : 'translate-x-0.5'" />
-              </button>
-              <span class="text-xs text-slate-600 dark:text-slate-300">{{ l.guia_habilitado ? 'Liberado' : 'Desligado' }}</span>
-            </div>
-
-            <!-- Vencimento da assinatura do guia -->
-            <div class="xl:w-44 shrink-0 flex items-center gap-2 min-w-0">
-              <template v-if="l.tem_loja || l.assinatura">
-                <div class="min-w-0">
-                  <p class="text-sm truncate" :class="assinaturaDe(l).cls" :title="assinaturaDe(l).vencimento ? `Vencimento: ${fmtDataGuia(assinaturaDe(l).vencimento)}` : undefined">
-                    {{ assinaturaDe(l).rotulo }}
-                  </p>
-                  <p class="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                    <span v-if="assinaturaDe(l).emTeste" class="text-purple-600 dark:text-purple-300">Teste grátis</span>
-                    <span v-else-if="assinaturaDe(l).stripe">Cartão (Stripe)</span>
-                    <span v-else-if="l.assinatura">Pix ou dinheiro</span>
-                    <template v-if="assinaturaDe(l).vencimento"> · {{ fmtDataGuia(assinaturaDe(l).vencimento) }}</template>
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  class="ml-auto xl:ml-0 inline-flex items-center gap-1.5 h-8 px-2.5 rounded-md text-xs font-normal border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 shrink-0"
-                  title="Renovar a assinatura do guia"
-                  @click="renovando = l"
-                >
-                  <i class="fa-solid fa-rotate-right text-[10px] text-purple-500" aria-hidden="true" />Renovar
-                </button>
-              </template>
-              <span v-else class="text-xs text-slate-400">—</span>
-            </div>
-
-            <!-- No guia -->
-            <div class="xl:w-36 shrink-0">
-              <span v-if="l.no_ar" :class="[ui.selo, ui.seloVerde]"><i class="fa-solid fa-eye text-[9px]" aria-hidden="true" />No ar</span>
-              <span v-else :class="[ui.selo, ui.seloNeutro]" :title="motivoFora(l)"><i class="fa-solid fa-eye-slash text-[9px]" aria-hidden="true" />{{ motivoFora(l) }}</span>
-            </div>
-
-            <!-- Destaque -->
-            <div class="xl:w-52 shrink-0 flex flex-wrap items-center xl:justify-end gap-1.5">
-              <template v-if="l.tem_loja">
-                <span v-if="destaqueVigenteGuia(l)" :class="[ui.selo, ui.seloAmarelo]" :title="situacaoDestaque(l).rotulo">
-                  <i class="fa-solid fa-star text-[9px]" aria-hidden="true" />{{ l.featured_until ? `até ${fmtDataGuia(l.featured_until, 'diaMes')}` : 'sem prazo' }}
-                </span>
-                <span v-else-if="l.is_featured" :class="[ui.selo, ui.seloNeutro]">Destaque vencido</span>
-                <button
-                  type="button"
-                  class="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-md text-xs font-normal border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800"
-                  @click="destacando = paraAlvo(l)"
-                >
-                  <i class="fa-solid text-[10px] text-amber-500" :class="destaqueVigenteGuia(l) ? 'fa-calendar-plus' : 'fa-star'" aria-hidden="true" />
-                  {{ destaqueVigenteGuia(l) ? 'Estender' : 'Destacar' }}
-                </button>
-                <button
-                  v-if="l.is_featured"
-                  type="button"
-                  :class="ui.icone"
-                  title="Tirar destaque"
-                  aria-label="Tirar destaque"
-                  @click="tirando = l"
-                >
-                  <i class="fa-solid fa-xmark text-xs" aria-hidden="true" />
-                </button>
-              </template>
-              <span v-else class="text-xs text-slate-400">—</span>
-            </div>
-
-            <!-- Mais opções (telas largas: última coluna) -->
-            <div class="hidden xl:flex w-8 shrink-0 justify-end">
-              <button type="button" :class="ui.icone" title="Mais opções" aria-label="Mais opções da empresa" @click="menuLoja = l">
-                <i class="fa-solid fa-ellipsis-vertical text-sm" aria-hidden="true" />
-              </button>
+              <button v-if="pedeRenovar(l)" type="button" class="shrink-0 h-8 px-2.5 rounded-md text-xs border border-purple-200 dark:border-purple-500/30 bg-purple-50 dark:bg-purple-500/10 text-purple-700 dark:text-purple-300" @click.stop="renovando = l">Renovar</button>
+              <i class="fa-solid fa-chevron-right text-[10px] text-slate-400 mt-3 shrink-0" aria-hidden="true" />
             </div>
           </li>
         </ul>
@@ -500,8 +673,24 @@ function abrirNovaEmpresa(modo: 'convite' | 'cadastro') {
 
     <p class="text-xs text-slate-500 dark:text-slate-400 flex items-start gap-1.5">
       <i class="fa-solid fa-circle-info mt-0.5" aria-hidden="true" />
-      <span>"Liberado" é o interruptor "Guia comercial" do modal Módulos da empresa. A loja só aparece no guia com o guia liberado, a empresa ativa, o tipo de negócio escolhido e a assinatura do guia em dia (toda loja nova ganha 2 dias de teste grátis; vencida, fica 1 dia de folga e depois sai do guia até ser renovada).</span>
+      <span>Ligar ou desligar o guia, destacar, liberar o app Agzap e cuidar dos anúncios ficam no detalhe da loja. A loja só aparece no guia com o guia liberado, a empresa ativa, o tipo de negócio escolhido e a assinatura do guia em dia (toda loja nova ganha 2 dias de teste grátis; vencida, fica 1 dia de folga e depois sai do guia até ser renovada).</span>
     </p>
+
+    <!-- Detalhe da loja -->
+    <GuiaLojaDetalhe
+      :show="!!lojaAberta"
+      :loja="lojaAberta"
+      :posicao="posicaoAberta"
+      @close="aberta = null"
+      @anterior="andar(-1)"
+      @proxima="andar(1)"
+      @renovar="renovando = $event"
+      @guia="pedirGuia"
+      @destacar="destacando = paraAlvo($event)"
+      @tirar-destaque="tirando = $event"
+      @menu="menuLoja = $event"
+      @contagem="aoContar"
+    />
 
     <!-- Ligar / desligar o guia da empresa -->
     <GuiaConfirmar
@@ -520,7 +709,7 @@ function abrirNovaEmpresa(modo: 'convite' | 'cadastro') {
       :show="!!menuLoja"
       :title="menuLoja ? nomeEmpresa(menuLoja) : ''"
       :subtitle="menuLoja?.tem_loja ? `Loja: ${menuLoja.loja_nome}` : 'Sem loja criada'"
-      max-width="max-w-md"
+      max-width="max-w-xl"
       @close="menuLoja = null"
     >
       <div v-if="menuLoja" class="space-y-2">
@@ -567,7 +756,7 @@ function abrirNovaEmpresa(modo: 'convite' | 'cadastro') {
             <i class="fa-solid fa-arrow-up-right-from-square mt-0.5 text-slate-500 dark:text-slate-400" aria-hidden="true" />
             <span class="min-w-0">
               <span class="block text-sm text-slate-900 dark:text-white">Ver a loja no guia</span>
-              <span class="block text-xs font-light text-slate-500 dark:text-slate-400 truncate">/loja/{{ menuLoja.slug }}</span>
+              <span class="block text-xs font-light text-slate-500 dark:text-slate-400 break-all">/loja/{{ menuLoja.slug }}</span>
             </span>
           </a>
         </template>
@@ -595,7 +784,7 @@ function abrirNovaEmpresa(modo: 'convite' | 'cadastro') {
     <GuiaDestaqueModal :show="!!destacando" :alvo="destacando" @close="destacando = null" @salvo="aoSalvarDestaque" />
     <GuiaConfirmar
       :show="!!tirando"
-      :title="`Tirar o destaque de ${tirando?.loja_nome || ''}?`"
+      :title="`Tirar o destaque de ${tirando ? nomeLoja(tirando) : ''}?`"
       :itens="['A loja volta para a ordem normal no guia.', 'Dá para destacar de novo quando quiser.']"
       confirm-label="Tirar destaque"
       variante="aviso"

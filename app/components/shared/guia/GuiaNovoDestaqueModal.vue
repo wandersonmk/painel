@@ -59,7 +59,7 @@ const tipos = [
     :show="show"
     title="Novo destaque"
     :subtitle="passo === 'escolher' ? 'Escolha o anúncio ou a loja que vai aparecer primeiro no guia.' : 'Escolha o prazo e confirme.'"
-    max-width="max-w-xl"
+    max-width="max-w-2xl"
     :travado="salvando"
     @close="$emit('close')"
   >

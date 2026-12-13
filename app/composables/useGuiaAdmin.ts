@@ -35,6 +35,12 @@ export interface LojaGuia extends EstadoDestaqueGuia {
   segmento: string | null
   anuncios: number
   anuncios_publicados: number
+  /** Anúncios em análise pela equipe (fora do guia) */
+  anuncios_analise: number
+  /** Anúncios banidos agora (fora do guia) */
+  anuncios_banidos: number
+  /** Banimentos que a loja já teve (inclui os retirados depois) */
+  banimentos: number
   max_anuncios: number | null
   /** Loja criada, empresa liberada e ativa, tipo de negócio escolhido e assinatura em dia */
   no_ar: boolean
@@ -53,6 +59,157 @@ export interface AssinaturaGuia {
   teste_ate: string | null
   stripe_subscription_id: string | null
   cancela_no_fim: boolean
+}
+
+// ───────── Anúncios da loja e moderação (13/12/2026) ─────────
+
+export type MotivoModeracaoGuia = 'produto_proibido' | 'enganoso' | 'improprio' | 'outro'
+
+/** Motivos de moderação: o código vai para o banco; a tela da loja, no guia, mostra o mesmo texto */
+export const MOTIVOS_MODERACAO_GUIA: Record<MotivoModeracaoGuia, { rotulo: string; dica: string }> = {
+  produto_proibido: { rotulo: 'Produto proibido', dica: 'Armas, munição, drogas, remédios controlados, animais silvestres.' },
+  enganoso: { rotulo: 'Conteúdo enganoso', dica: 'Preço falso, produto que não existe, golpe.' },
+  improprio: { rotulo: 'Conteúdo impróprio', dica: 'Nudez, violência, ódio ou ofensa.' },
+  outro: { rotulo: 'Outro', dica: 'Explique na mensagem para a loja.' },
+}
+export const rotuloMotivoModeracao = (m: string | null | undefined) => (m && m in MOTIVOS_MODERACAO_GUIA ? MOTIVOS_MODERACAO_GUIA[m as MotivoModeracaoGuia].rotulo : 'Sem motivo')
+
+/** Lojas com essa quantidade de banimentos (ou mais) recebem o aviso de suspensão no painel */
+export const BANIMENTOS_PARA_SUSPENDER = 2
+
+export interface FotoAnuncioGuia { id: string; key: string; url: string | null; position: number }
+
+/** Anúncio de uma loja, como o painel vê (guia.catalog_items) */
+export interface AnuncioAdminGuia {
+  id: string
+  organization_id: string
+  kind: 'product' | 'service' | 'vehicle'
+  title: string
+  description: string
+  price: number | null
+  price_type: 'fixed' | 'from' | 'on_request'
+  category: string
+  flavor: string
+  size: string
+  duration_minutes: number | null
+  brand: string | null
+  model: string | null
+  version: string
+  body_type: string
+  year_manufacture: number | null
+  year_model: number | null
+  mileage: number | null
+  fuel: string | null
+  transmission: string | null
+  color: string
+  doors: number | null
+  plate_end: number | null
+  is_published: boolean
+  is_available: boolean
+  is_featured: boolean
+  featured_until: string | null
+  photo_count: number
+  video_count: number
+  pausado_pelo_limite_em: string | null
+  created_at: string
+  updated_at: string
+  moderacao_status: 'analise' | 'banido' | null
+  moderacao_motivo: MotivoModeracaoGuia | null
+  moderacao_mensagem: string | null
+  moderado_em: string | null
+  moderado_por: string | null
+  moderacao_publicado_antes: boolean | null
+  capa_url: string | null
+  fotos: FotoAnuncioGuia[]
+}
+
+export interface ModeracaoGuia {
+  id: string
+  item_id: string | null
+  item_titulo: string
+  acao: 'analise' | 'banido' | 'liberado' | 'desbanido'
+  motivo: MotivoModeracaoGuia | null
+  mensagem: string | null
+  feito_por: string | null
+  created_at: string
+}
+
+/** GET /api/admin/guia/lojas/detalhe */
+export interface DetalheLojaGuia {
+  loja: {
+    organization_id: string
+    slug: string
+    name: string
+    description: string
+    whatsapp: string | null
+    instagram: string
+    city: string
+    state: string
+    address: string
+    district: string
+    business_type: string | null
+    max_items: number
+    max_photos_per_item: number
+    is_featured: boolean
+    featured_until: string | null
+    featured_at: string | null
+    created_at: string
+    logo_url: string | null
+    segmento: { id: string; label: string; catalog_kind: 'product' | 'service' | 'vehicle'; item_label: string; item_label_plural: string; product_fields: string[] } | null
+  } | null
+  empresa: {
+    id: string
+    nome: string | null
+    email: string | null
+    whatsapp: string | null
+    criada_em: string | null
+    origem_cadastro: string | null
+    app_agzap: boolean
+    ativa: boolean
+    guia_habilitado: boolean
+  } | null
+  anuncios: AnuncioAdminGuia[]
+  moderacoes: ModeracaoGuia[]
+  banimentos: number
+}
+
+export type SituacaoAnuncioGuia = 'publicado' | 'pausado' | 'analise' | 'banido'
+
+export function situacaoAnuncioGuia(a: Pick<AnuncioAdminGuia, 'is_published' | 'moderacao_status'>): SituacaoAnuncioGuia {
+  if (a.moderacao_status === 'banido') return 'banido'
+  if (a.moderacao_status === 'analise') return 'analise'
+  return a.is_published ? 'publicado' : 'pausado'
+}
+
+const fmtReal = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' })
+
+/** Preço do anúncio como o guia mostra: "R$ 189,90", "a partir de R$ 40,00" ou "Sob consulta" */
+export function precoAnuncioGuia(a: Pick<AnuncioAdminGuia, 'price' | 'price_type'>): string {
+  if (a.price_type === 'on_request' || a.price == null) return 'Sob consulta'
+  const v = fmtReal.format(Number(a.price))
+  return a.price_type === 'from' ? `a partir de ${v}` : v
+}
+
+/** Nome do anúncio (veículo: marca, modelo e versão) */
+export function nomeAnuncioGuia(a: Pick<AnuncioAdminGuia, 'title' | 'kind' | 'brand' | 'model' | 'version'>): string {
+  if (a.title) return a.title
+  return [a.brand, a.model, a.version].filter(Boolean).join(' ') || 'Anúncio sem nome'
+}
+
+/** Telefone/WhatsApp brasileiro para leitura: (15) 99999-0000 */
+export function fmtTelefoneGuia(v: string | null | undefined): string {
+  if (!v) return ''
+  const m = mascaraWhatsapp(v)
+  return m || String(v)
+}
+
+/** Data e hora curtas (Brasília): 12/12/2026 às 18:40 */
+const fmtDataHoraCurta = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+export function fmtDataHoraGuia(iso: string | null | undefined): string {
+  if (!iso) return '—'
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return '—'
+  return fmtDataHoraCurta.format(d).replace(', ', ' às ')
 }
 
 /** Anúncio ou loja numa linha (destaques, busca e destino dos banners) */
@@ -545,6 +702,38 @@ export async function enviarImagemGuia(
       resolve(r.data as EnvioGuia)
     }
     xhr.onerror = () => reject(new Error('Falha de conexão ao enviar a imagem. Tente de novo.'))
+    xhr.send(form)
+  })
+}
+
+/** Foto nova num anúncio de uma loja (multipart, com progresso). Devolve as fotos do anúncio na ordem. */
+export async function enviarFotoAnuncioGuia(
+  org: string,
+  itemId: string,
+  imagem: { blob: Blob; nome: string },
+  aoProgredir?: (pct: number) => void,
+): Promise<{ fotos: FotoAnuncioGuia[]; capa_url: string | null }> {
+  const headers = await useAdminAuthHeaders()
+  const form = new FormData()
+  form.append('org', org)
+  form.append('itemId', itemId)
+  form.append('arquivo', imagem.blob, imagem.nome)
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest()
+    xhr.open('POST', '/api/admin/guia/anuncios/foto-enviar')
+    for (const [k, v] of Object.entries(headers)) xhr.setRequestHeader(k, v)
+    xhr.responseType = 'json'
+    xhr.upload.onprogress = (e) => {
+      if (e.lengthComputable && aoProgredir) aoProgredir(Math.min(100, Math.round((e.loaded / e.total) * 100)))
+    }
+    xhr.onload = () => {
+      const r = xhr.response as any
+      if (xhr.status === 413) return reject(new Error('A foto é grande demais para enviar. O limite é 4 MB.'))
+      if (xhr.status >= 400) return reject(new Error(r?.message || r?.statusMessage || 'Não foi possível enviar a foto.'))
+      if (!r?.success) return reject(new ErroGuia(r?.error || 'Não foi possível enviar a foto.', r?.configuracao === true))
+      resolve(r.data)
+    }
+    xhr.onerror = () => reject(new Error('Falha de conexão ao enviar a foto. Tente de novo.'))
     xhr.send(form)
   })
 }

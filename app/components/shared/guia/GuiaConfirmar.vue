@@ -17,7 +17,7 @@ const ui = guiaUi
 </script>
 
 <template>
-  <GuiaModal :show="show" :title="title" max-width="max-w-md" :travado="carregando" @close="$emit('close')">
+  <GuiaModal :show="show" :title="title" max-width="max-w-xl" :travado="carregando" @close="$emit('close')">
     <slot />
     <ul v-if="itens?.length" class="space-y-2 text-sm text-slate-600 dark:text-slate-300" :class="{ 'mt-3': $slots.default }">
       <li v-for="t in itens" :key="t" class="flex items-start gap-2">

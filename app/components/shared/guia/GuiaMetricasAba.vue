@@ -75,6 +75,16 @@ function verPoucos() {
   filtroRanking.value = 'poucos'
   vista.value = 'ranking'
 }
+
+// Aberta de fora com a loja (detalhe da loja na aba Lojas: ?aba=metricas&loja=<org>)
+const route = useRoute()
+const router = useRouter()
+watch(() => route.query.loja, (q) => {
+  const org = String(q ?? '')
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(org)) return
+  abrirLoja(org)
+  router.replace({ query: { ...route.query, loja: undefined } })
+}, { immediate: true })
 function atualizar() {
   carregar()
   if (vista.value === 'loja') detalhe.value?.carregar()

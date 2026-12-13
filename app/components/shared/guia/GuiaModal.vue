@@ -7,7 +7,7 @@ const props = defineProps<{
   show: boolean
   title: string
   subtitle?: string
-  /** Classe max-w-* (padrão max-w-lg) */
+  /** Classe max-w-* (padrão max-w-2xl; 13/12/2026: janelas mais largas, pedido do dono) */
   maxWidth?: string
   /** Enquanto salva: Esc e clique fora não fecham */
   travado?: boolean
@@ -37,11 +37,11 @@ onBeforeUnmount(() => window.removeEventListener('keydown', aoTeclar))
       >
         <div
           class="guia-modal-card w-full max-h-[90vh] flex flex-col bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden"
-          :class="maxWidth || 'max-w-lg'"
+          :class="maxWidth || 'max-w-2xl'"
         >
           <div class="flex items-start justify-between gap-3 px-6 py-4 border-b border-slate-200 dark:border-slate-800 shrink-0">
             <div class="min-w-0">
-              <h2 class="text-lg font-semibold text-slate-900 dark:text-white truncate">{{ title }}</h2>
+              <h2 class="text-lg font-semibold leading-snug text-slate-900 dark:text-white break-words">{{ title }}</h2>
               <p v-if="subtitle" class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">{{ subtitle }}</p>
             </div>
             <button

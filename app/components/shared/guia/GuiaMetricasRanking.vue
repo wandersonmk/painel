@@ -217,10 +217,12 @@ const colunas: Array<{ ordem: Ordem; rotulo: string; largura: string; dica?: str
                   <span v-else class="text-sm text-slate-500 dark:text-slate-400">{{ inicial(l) }}</span>
                 </div>
                 <div class="min-w-0 flex-1">
-                  <p class="text-sm font-medium text-slate-900 dark:text-white truncate">
+                  <!-- Nome inteiro (quebra a linha em vez de cortar; 13/12/2026, pedido do dono) -->
+                  <p class="text-sm font-medium leading-snug text-slate-900 dark:text-white break-words">
                     <span class="lg:hidden text-xs font-normal text-slate-400 tabular-nums mr-1">{{ posicao.get(l.organization_id) }}º</span>{{ l.nome }}
                   </p>
-                  <p class="text-xs text-slate-500 dark:text-slate-400 truncate">{{ local(l) || 'Sem cidade' }}</p>
+                  <p v-if="l.empresa_nome && normalizarGuia(l.empresa_nome) !== normalizarGuia(l.nome)" class="text-xs text-slate-600 dark:text-slate-300 break-words">Empresa: {{ l.empresa_nome }}</p>
+                  <p class="text-xs text-slate-500 dark:text-slate-400 break-words">{{ local(l) || 'Sem cidade' }}</p>
                   <div class="flex flex-wrap items-center gap-1 mt-1">
                     <span v-if="!l.no_ar" :class="[ui.selo, ui.seloNeutro]"><i class="fa-solid fa-eye-slash text-[9px]" aria-hidden="true" />{{ motivoFora(l) }}</span>
                     <span v-if="poucos(l)" :class="[ui.selo, l.visitas ? ui.seloAmarelo : ui.seloVermelho]">

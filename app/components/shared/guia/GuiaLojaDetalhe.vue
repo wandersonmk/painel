@@ -597,7 +597,7 @@ const botaoPequeno = 'inline-flex items-center gap-1.5 h-8 px-2 rounded-md text-
                 <div>
                   <h3 class="text-[15px] font-medium text-slate-900 dark:text-white">Anúncios da loja</h3>
                   <p class="text-xs text-slate-500 dark:text-slate-400">
-                    {{ contagem.todos }} {{ contagem.todos === 1 ? 'cadastrado' : 'cadastrados' }} · {{ contagem.publicado }} no guia<template v-if="detalhe?.loja"> · limite de cadastro: {{ detalhe.loja.max_items }}</template>
+                    {{ contagem.todos }} {{ contagem.todos === 1 ? 'cadastrado' : 'cadastrados' }} · {{ contagem.publicado }} no guia<template v-if="detalhe?.loja"> · limite de cadastro: {{ contagem.todos - contagem.banido }} de {{ detalhe.loja.max_items }}<template v-if="contagem.banido"> (banidos não contam)</template></template>
                   </p>
                 </div>
                 <div class="flex flex-wrap items-center gap-2">

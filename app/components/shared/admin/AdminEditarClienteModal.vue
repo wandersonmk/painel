@@ -179,9 +179,9 @@ watch(() => props.show, async (open) => {
     nome.value = props.cliente.nome
     email.value = props.cliente.email
     whatsapp.value = props.cliente.whatsapp || ''
-    const price = props.cliente.subscription_price ?? 297
+    const price = props.cliente.subscription_price ?? 197
     priceCents.value = Math.round(price * 100)
-    const priceAnual = Number(props.cliente.subscription_price_anual) || 2499
+    const priceAnual = Number(props.cliente.subscription_price_anual) || 1299
     priceAnualCents.value = Math.round(priceAnual * 100)
     naoPagante.value = !!props.cliente.nao_pagante
     iniciaisDaConta = { mensal: priceCents.value, anual: priceAnualCents.value }

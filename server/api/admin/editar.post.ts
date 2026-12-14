@@ -41,10 +41,10 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, statusMessage: 'Preço anual inválido' })
   }
   // Limpar/zerar restaura o preço padrão em vez de deixar o app sem anual.
-  // Padrão = tabela do plano anual para clientes novos (R$ 2.499 desde 06/11/2026).
+  // Padrão = tabela do Start anual para clientes novos (R$ 1.299 desde 14/12/2026).
   const precoAnual = precoAnualRecebido != null && precoAnualRecebido > 0
     ? Number(precoAnualRecebido.toFixed(2))
-    : 2499
+    : 1299
 
   const valorValido = (v: unknown) => v === null || (typeof v === 'number' && Number.isFinite(v) && v > 0 && v <= 1_000_000)
   const precosPlanos = Array.isArray(body.precos_planos) ? body.precos_planos : []

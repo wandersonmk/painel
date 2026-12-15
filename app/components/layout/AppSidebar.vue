@@ -44,6 +44,35 @@ async function contarSaquesAbertos() {
 }
 onMounted(contarSaquesAbertos)
 watch(() => route.path, contarSaquesAbertos)
+
+// Compras de créditos de parceiros pagas com Pix e ainda não vistas: número ao lado de
+// "Parceiros". O cartão em /parceiros (AdminComprasPix) atualiza o mesmo estado.
+const comprasPix = useState<number>('parceiros_compras_pix', () => 0)
+let ultimaContagemPix = 0
+async function contarComprasPix() {
+  if (!import.meta.client || Date.now() - ultimaContagemPix < 60_000) return
+  ultimaContagemPix = Date.now()
+  try {
+    const resp = await $fetch<{ success: boolean; data?: { novos: number } }>('/api/admin/pedidos-credito', {
+      query: { resumo: 1 },
+      headers: await useAdminAuthHeaders(),
+    })
+    if (resp.success && resp.data) comprasPix.value = Number(resp.data.novos) || 0
+  }
+  catch { /* sem número: não atrapalha o menu */ }
+}
+onMounted(contarComprasPix)
+watch(() => route.path, contarComprasPix)
+
+const avisoDoItem = (to: string) => {
+  if (to === '/afiliados' && saquesAbertos.value > 0) {
+    return { numero: saquesAbertos.value, titulo: `${saquesAbertos.value} ${saquesAbertos.value === 1 ? 'saque aguardando pagamento' : 'saques aguardando pagamento'}` }
+  }
+  if (to === '/parceiros' && comprasPix.value > 0) {
+    return { numero: comprasPix.value, titulo: `${comprasPix.value} ${comprasPix.value === 1 ? 'compra de créditos por Pix' : 'compras de créditos por Pix'}` }
+  }
+  return null
+}
 </script>
 
 <template>
@@ -126,13 +155,13 @@ watch(() => route.path, contarSaquesAbertos)
           >{{ item.label }}</span>
         </Transition>
 
-        <!-- Saques de afiliados abertos: número (menu aberto) ou ponto (recolhido) -->
-        <template v-if="item.to === '/afiliados' && saquesAbertos > 0">
+        <!-- Saques de afiliados e compras por Pix: número (menu aberto) ou ponto (recolhido) -->
+        <template v-if="avisoDoItem(item.to)">
           <span
             v-if="!isCollapsed || isMobileOpen"
             class="ml-auto inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full text-[10px] font-medium tabular-nums bg-red-500 text-white"
-            :title="`${saquesAbertos} ${saquesAbertos === 1 ? 'saque aguardando pagamento' : 'saques aguardando pagamento'}`"
-          >{{ saquesAbertos }}</span>
+            :title="avisoDoItem(item.to)?.titulo"
+          >{{ avisoDoItem(item.to)?.numero }}</span>
           <span v-else class="absolute top-1.5 left-6 size-2 rounded-full bg-red-500" aria-hidden="true" />
         </template>
 

@@ -144,7 +144,7 @@ const cardBase = 'rounded-md bg-white dark:bg-white/[0.04] border border-slate-2
       <span>
         <strong>Você revende pelo valor que quiser.</strong> Os valores de revenda são só a referência sugerida pela Agzap para o cálculo.
         Crédito de plano acima renova plano abaixo: Enterprise serve para PRO e Start, e PRO serve para Start. Start não renova PRO, PRO não renova Enterprise,
-        e Delivery só renova Delivery. A licença de 12 meses é para o cliente que assina o plano anual. O crédito entra na carteira depois que a Agzap confirma o pagamento.
+        e Delivery só renova Delivery. A licença de 12 meses é para o cliente que assina o plano anual. O crédito entra na carteira assim que o Pix é confirmado.
       </span>
     </p>
 

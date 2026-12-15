@@ -9,7 +9,7 @@ const {
 } = useParceiroLicencas()
 
 const atualizando = ref(false)
-const showSolicitar = ref(false)
+const showComprar = ref(false)
 
 async function recarregar() {
   atualizando.value = true
@@ -110,7 +110,7 @@ const painel = 'rounded-2xl bg-white dark:bg-slate-900/60 ring-1 ring-inset ring
       </div>
       <div class="flex items-center gap-2 w-full sm:w-auto">
         <button
-          @click="showSolicitar = true"
+          @click="showComprar = true"
           type="button"
           class="flex-1 sm:flex-initial inline-flex items-center justify-center gap-2 h-9 px-4 rounded-xl text-sm font-medium whitespace-nowrap bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm shadow-emerald-600/20 transition-colors"
         >
@@ -166,7 +166,7 @@ const painel = 'rounded-2xl bg-white dark:bg-slate-900/60 ring-1 ring-inset ring
             </p>
             <button
               type="button"
-              @click="showSolicitar = true"
+              @click="showComprar = true"
               class="mt-1.5 ml-[18px] inline-flex items-center gap-1 font-medium text-amber-900 dark:text-amber-200 hover:underline underline-offset-2"
             >
               Comprar créditos
@@ -292,11 +292,11 @@ const painel = 'rounded-2xl bg-white dark:bg-slate-900/60 ring-1 ring-inset ring
       </ParceiroCarteiraTabela>
     </section>
 
-    <ParceiroSolicitarModal
-      :show="showSolicitar"
-      tipo="creditos"
+    <ParceiroComprarCreditosModal
+      :show="showComprar"
       :parceiro-nome="parceiroNome"
-      @close="showSolicitar = false"
+      @close="showComprar = false"
+      @comprado="recarregar"
     />
   </div>
 </template>

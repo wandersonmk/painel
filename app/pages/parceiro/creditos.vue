@@ -11,7 +11,7 @@ definePageMeta({
 const { parceiro, checkParceiro } = useParceiro()
 const { saldos, movimentacoes, precos, planos, loadingCreditos, error, loadCreditos } = useParceiroLicencas()
 
-const showSolicitar = ref(false)
+const showComprar = ref(false)
 const filtro = ref<'todas' | 'entradas' | 'consumos'>('todas')
 
 onMounted(async () => {
@@ -81,12 +81,12 @@ const cardBase = 'rounded-md bg-white dark:bg-white/[0.04] border border-slate-2
         </p>
       </div>
       <button
-        @click="showSolicitar = true"
+        @click="showComprar = true"
         type="button"
         class="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2 rounded text-sm font-semibold bg-emerald-600 hover:bg-emerald-700 text-white shadow-lg shadow-emerald-600/30 dark:shadow-emerald-600/20 transition-all duration-150"
       >
         <i class="fa-solid fa-coins text-sm" aria-hidden="true" />
-        <span>Solicitar novos créditos</span>
+        <span>Comprar créditos</span>
       </button>
     </div>
 
@@ -180,7 +180,7 @@ const cardBase = 'rounded-md bg-white dark:bg-white/[0.04] border border-slate-2
             <i class="fa-solid fa-receipt text-slate-300 dark:text-slate-700 text-2xl mb-2 block" aria-hidden="true" />
             <p class="text-slate-500 text-sm">Nenhuma movimentação por aqui ainda</p>
             <p class="text-slate-400 dark:text-slate-600 text-xs mt-1">
-              Assim que a Agzap liberar seus primeiros créditos, eles aparecem nesta lista.
+              Assim que você comprar seus primeiros créditos, eles aparecem nesta lista.
             </p>
           </div>
 
@@ -277,12 +277,12 @@ const cardBase = 'rounded-md bg-white dark:bg-white/[0.04] border border-slate-2
 
     </div>
 
-    <ParceiroSolicitarModal
-      :show="showSolicitar"
-      tipo="creditos"
+    <ParceiroComprarCreditosModal
+      :show="showComprar"
       :parceiro-nome="parceiro?.nome"
       :precos="precos"
-      @close="showSolicitar = false"
+      @close="showComprar = false"
+      @comprado="loadCreditos"
     />
   </div>
 </template>

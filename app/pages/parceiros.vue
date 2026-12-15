@@ -39,6 +39,7 @@ const usoDeliveryCount = ref(0)
 const isRefreshing = ref(false)
 
 const licencasRef = ref<{ carregar: () => Promise<void> } | null>(null)
+const comprasPixRef = ref<{ carregar: () => Promise<void> } | null>(null)
 const indicacoesRef = ref<{ carregar: () => Promise<void> } | null>(null)
 const usoDeliveryRef = ref<{ carregar: () => Promise<void> } | null>(null)
 const precosRef = ref<{ carregar: () => Promise<void> } | null>(null)
@@ -51,7 +52,7 @@ async function refreshAll() {
   if (isRefreshing.value) return
   isRefreshing.value = true
   try {
-    await Promise.all([recarregarLicencas(), indicacoesRef.value?.carregar(), usoDeliveryRef.value?.carregar(), precosRef.value?.carregar()])
+    await Promise.all([recarregarLicencas(), comprasPixRef.value?.carregar(), indicacoesRef.value?.carregar(), usoDeliveryRef.value?.carregar(), precosRef.value?.carregar()])
   } finally {
     isRefreshing.value = false
   }
@@ -265,6 +266,9 @@ const cardBase = 'rounded-md bg-white dark:bg-white/[0.04] border border-slate-2
           </button>
         </div>
       </div>
+
+      <!-- Compras de créditos por Pix ainda não vistas (some quando não há) -->
+      <AdminComprasPix ref="comprasPixRef" @liberado="recarregarLicencas" />
 
       <!-- ══════════════ ABA LICENÇAS ══════════════ -->
       <div v-show="abaAtiva === 'licencas'">

@@ -158,7 +158,7 @@ const campoFiltro = 'bg-white dark:bg-white/[0.04] border border-slate-200 dark:
       <i class="fa-solid fa-circle-exclamation text-amber-600 dark:text-amber-400 text-sm mt-0.5" aria-hidden="true" />
       <p class="text-xs text-amber-800 dark:text-amber-300 leading-relaxed">
         Você está <strong>sem créditos</strong> — não é possível renovar nenhum cliente agora.
-        <NuxtLink to="/parceiro/creditos" class="underline font-semibold hover:text-amber-900 dark:hover:text-amber-200">Solicitar créditos à Agzap</NuxtLink>.
+        <NuxtLink to="/parceiro/creditos" class="underline font-semibold hover:text-amber-900 dark:hover:text-amber-200">Comprar créditos</NuxtLink>.
       </p>
     </div>
 

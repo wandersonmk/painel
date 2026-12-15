@@ -417,7 +417,7 @@ async function confirmar() {
         <i class="fa-solid fa-circle-exclamation text-red-500 text-sm mt-0.5" aria-hidden="true" />
         <p class="text-xs text-red-700 dark:text-red-300 leading-relaxed">
           Você não tem crédito de <strong>{{ LABEL_CREDITO[tipo] }}</strong> disponível.
-          Solicite novos créditos à Agzap na página <strong>Créditos</strong>.
+          Compre créditos com Pix na página <strong>Créditos</strong>.
         </p>
       </div>
 

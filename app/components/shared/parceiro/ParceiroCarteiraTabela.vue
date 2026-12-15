@@ -64,7 +64,7 @@ const showDetalhes = ref(false)
 const abaDetalhes = ref<AbaDetalhesCliente>('dados')
 const showValor = ref(false)
 const showSolicitar = ref(false)
-const tipoSolicitacao = ref<TipoSolicitacao>('creditos')
+const tipoSolicitacao = ref<TipoSolicitacao>('instancia')
 const showDelivery = ref(false)
 const acaoDelivery = ref<'liberar' | 'remover'>('liberar')
 

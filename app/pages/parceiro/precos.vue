@@ -15,7 +15,7 @@ definePageMeta({
 const { parceiro, checkParceiro } = useParceiro()
 const { precos, planos, loadingCreditos, error, loadCreditos } = useParceiroLicencas()
 
-const showSolicitar = ref(false)
+const showComprar = ref(false)
 const planoAberto = ref<PlanoCodigo>('start')
 
 onMounted(async () => {
@@ -64,10 +64,10 @@ const cardBase = 'rounded-md bg-white dark:bg-white/[0.04] border border-slate-2
       <button
         type="button"
         class="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2 rounded text-sm font-normal bg-emerald-600 hover:bg-emerald-700 text-white shadow-lg shadow-emerald-600/30 dark:shadow-emerald-600/20 transition-all duration-150"
-        @click="showSolicitar = true"
+        @click="showComprar = true"
       >
         <i class="fa-solid fa-coins text-sm" aria-hidden="true" />
-        <span>Solicitar novos créditos</span>
+        <span>Comprar créditos</span>
       </button>
     </div>
 
@@ -141,12 +141,11 @@ const cardBase = 'rounded-md bg-white dark:bg-white/[0.04] border border-slate-2
       <ParceiroQuantoCusta :precos="precos" :planos="planos" />
     </section>
 
-    <ParceiroSolicitarModal
-      :show="showSolicitar"
-      tipo="creditos"
+    <ParceiroComprarCreditosModal
+      :show="showComprar"
       :parceiro-nome="parceiro?.nome"
       :precos="precos"
-      @close="showSolicitar = false"
+      @close="showComprar = false"
     />
   </div>
 </template>

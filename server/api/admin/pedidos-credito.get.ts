@@ -62,6 +62,7 @@ export default defineEventHandler(async (event) => {
       valor_pago: p.valor_pago_centavos === null ? null : Number(p.valor_pago_centavos) / 100,
       pago_em: p.pago_em,
       criado_em: p.created_at,
+      expira_em: p.expira_em,
     }))
     // Quem pagou e não recebeu vem primeiro
     .sort((a, b) => Number(b.status === 'problema') - Number(a.status === 'problema'))

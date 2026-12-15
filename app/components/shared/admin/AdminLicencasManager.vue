@@ -776,14 +776,14 @@ const pillDelivery = 'inline-flex items-center gap-1 px-2 py-0.5 rounded-full te
               <!-- ═════════ Linha aberta ═════════ -->
               <div v-if="abertos.has(p.id)" class="border-t border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/40 px-3 sm:px-4 py-4 space-y-4">
 
-                <!-- Contato e saldo -->
-                <dl class="flex flex-wrap gap-x-6 gap-y-3">
-                  <div class="min-w-0 flex-[1_1_10rem]">
-                    <dt class="text-[11px] text-slate-500 dark:text-slate-400">E-mail</dt>
+                <!-- Contato -->
+                <dl :class="[painelBase, 'grid sm:grid-cols-3 gap-x-6 gap-y-3 px-4 py-3']">
+                  <div class="min-w-0">
+                    <dt class="text-xs text-slate-500 dark:text-slate-400">E-mail</dt>
                     <dd class="text-sm text-slate-800 dark:text-slate-200 truncate">{{ p.email || '—' }}</dd>
                   </div>
-                  <div class="min-w-0 flex-auto">
-                    <dt class="text-[11px] text-slate-500 dark:text-slate-400">Telefone</dt>
+                  <div class="min-w-0">
+                    <dt class="text-xs text-slate-500 dark:text-slate-400">Telefone</dt>
                     <dd class="text-sm tabular-nums min-w-0">
                       <a
                         v-if="p.telefone && whatsappLink(p.telefone)"
@@ -798,15 +798,13 @@ const pillDelivery = 'inline-flex items-center gap-1 px-2 py-0.5 rounded-full te
                       <span v-else class="text-slate-800 dark:text-slate-200">{{ p.telefone || '—' }}</span>
                     </dd>
                   </div>
-                  <div class="min-w-0 flex-auto">
-                    <dt class="text-[11px] text-slate-500 dark:text-slate-400">Saldo de créditos</dt>
-                    <dd class="text-sm tabular-nums text-slate-800 dark:text-slate-200">{{ TIPOS_CREDITO.map(t => `${p.saldos[t]} × ${LABEL_TIPO[t]}`).join(' · ') }}</dd>
-                  </div>
-                  <div class="min-w-0 flex-auto">
-                    <dt class="text-[11px] text-slate-500 dark:text-slate-400">Último consumo</dt>
-                    <dd class="text-sm tabular-nums text-slate-800 dark:text-slate-200">{{ p.ultimo_consumo_em ? fmtDataHora(p.ultimo_consumo_em) : '—' }}</dd>
+                  <div class="min-w-0">
+                    <dt class="text-xs text-slate-500 dark:text-slate-400">Último consumo</dt>
+                    <dd class="text-sm tabular-nums text-slate-800 dark:text-slate-200">{{ p.ultimo_consumo_em ? fmtDataHora(p.ultimo_consumo_em) : 'Nenhum ainda' }}</dd>
                   </div>
                 </dl>
+
+                <AdminSaldoCreditos :saldos="p.saldos" />
 
                 <!-- Clientes vinculados -->
                 <div :class="painelBase">

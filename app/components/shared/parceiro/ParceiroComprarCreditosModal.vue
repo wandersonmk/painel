@@ -173,7 +173,7 @@ function aplicar(p: PedidoPix) {
   else if (p.status === 'expirado') {
     pararEspera()
     pedido.value = null
-    erro.value = 'Este Pix venceu sem pagamento. Confira o pedido e gere outro.'
+    erro.value = 'Este Pix venceu. Se você não pagou, confira o pedido e gere outro.'
     etapa.value = 'escolher'
   }
   else {
@@ -215,6 +215,45 @@ async function conferir() {
     conferindo.value = false
   }
 }
+
+// ───────── Validade do Pix ─────────
+/** Anda de segundo em segundo só com a janela aberta: mostra quanto falta e tira da tela o que venceu. */
+const agora = ref(Date.now())
+let relogio: ReturnType<typeof setInterval> | null = null
+function pararRelogio() {
+  if (relogio) { clearInterval(relogio); relogio = null }
+}
+function ligarRelogio() {
+  pararRelogio()
+  agora.value = Date.now()
+  relogio = setInterval(() => {
+    agora.value = Date.now()
+    if (pendente.value && venceu(pendente.value)) pendente.value = null
+    if (etapa.value === 'qr' && pedido.value && venceu(pedido.value)) encerrarVencido()
+  }, 1000)
+}
+const venceu = (p: PedidoPix) => !!p.expiraEm && new Date(p.expiraEm).getTime() <= agora.value
+
+/** Venceu com o QR na tela: confere uma última vez, porque o pagamento pode ter caído agora. */
+async function encerrarVencido() {
+  const atual = pedido.value
+  if (!atual || conferindo.value) return
+  await conferir()
+  if (props.show && etapa.value === 'qr' && pedido.value?.id === atual.id) aplicar({ ...atual, status: 'expirado' })
+}
+
+function falta(p: PedidoPix | null) {
+  if (!p?.expiraEm) return ''
+  const s = Math.max(0, Math.floor((new Date(p.expiraEm).getTime() - agora.value) / 1000))
+  if (s >= 3600) return `${Math.floor(s / 3600)} h ${String(Math.floor((s % 3600) / 60)).padStart(2, '0')} min`
+  return s >= 60 ? `${Math.floor(s / 60)} min ${String(s % 60).padStart(2, '0')} s` : `${s} s`
+}
+/** Última hora: o prazo fica vermelho */
+const acabando = computed(() => !!pendente.value?.expiraEm && new Date(pendente.value.expiraEm).getTime() - agora.value < 3_600_000)
+const itensDoPendente = computed(() => [...(pendente.value?.itens ?? [])]
+  .sort((a, b) => TIPOS_CREDITO.indexOf(a.tipo_credito) - TIPOS_CREDITO.indexOf(b.tipo_credito))
+  .map(i => `${i.quantidade} × ${LABEL_CREDITO[i.tipo_credito]}`)
+  .join(', '))
 
 async function copiar() {
   if (!pedido.value?.brCode) return
@@ -266,11 +305,16 @@ function verCreditos() {
 
 watch(() => props.show, (aberto) => {
   pararEspera()
+  pararRelogio()
   if (!aberto) return
   recomecar()
+  ligarRelogio()
   buscarPendente()
 })
-onBeforeUnmount(pararEspera)
+onBeforeUnmount(() => {
+  pararEspera()
+  pararRelogio()
+})
 
 // ───────── Textos ─────────
 const titulo = computed(() => (etapa.value === 'escolher' ? 'Comprar créditos' : 'Pagar com Pix'))
@@ -295,23 +339,41 @@ const PASSOS = ['Abra o aplicativo do seu banco', 'Escolha Pix e leia o QR Code'
   <BaseModal :show="show" :title="titulo" :max-width="largura" @close="emit('close')">
     <!-- ═════════ 1. Escolher ═════════ -->
     <div v-if="etapa === 'escolher'" class="space-y-4">
-      <p class="text-center text-[13px] leading-relaxed text-slate-500 dark:text-slate-400">
-        Pague com Pix e os créditos entram na sua carteira assim que o pagamento for confirmado.
-      </p>
-
-      <div
+      <!-- Pix gerado e ainda não pago. Some sozinho quando vence. -->
+      <section
         v-if="pendente"
-        class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-purple-200 dark:border-purple-500/30 bg-purple-50/60 dark:bg-purple-500/10 px-3 py-2.5"
+        aria-label="Pix esperando pagamento"
+        class="rounded-xl border border-amber-300 dark:border-amber-500/40 bg-gradient-to-br from-amber-100 via-orange-50 to-white dark:from-amber-500/25 dark:via-orange-500/10 dark:to-slate-900 p-4 flex flex-col sm:flex-row sm:items-center gap-4"
       >
-        <p class="text-sm text-slate-700 dark:text-slate-200">
-          Você tem um Pix de <span class="font-medium tabular-nums">{{ fmtBRL(pendente.total) }}</span> esperando pagamento.
-        </p>
+        <div class="flex items-start gap-3 min-w-0 flex-1">
+          <span class="relative size-11 rounded-xl flex items-center justify-center shrink-0 bg-amber-500 text-white text-lg">
+            <i class="fa-brands fa-pix" aria-hidden="true" />
+            <span class="absolute -top-1 -right-1 flex size-3" aria-hidden="true">
+              <span class="absolute inset-0 rounded-full bg-orange-500 opacity-75 animate-ping motion-reduce:hidden" />
+              <span class="relative size-3 rounded-full bg-orange-500 border-2 border-white dark:border-slate-900" />
+            </span>
+          </span>
+          <div class="min-w-0">
+            <p class="text-[13px] text-amber-800 dark:text-amber-300">Pix esperando pagamento</p>
+            <p class="font-display text-xl leading-7 font-medium tabular-nums text-slate-900 dark:text-white">{{ fmtBRL(pendente.total) }}</p>
+            <p class="text-[13px] text-slate-600 dark:text-slate-300">{{ itensDoPendente }}</p>
+            <p v-if="pendente.expiraEm" class="mt-1 flex items-center gap-1.5 text-[13px] tabular-nums" :class="acabando ? 'text-red-700 dark:text-red-400' : 'text-slate-600 dark:text-slate-300'">
+              <i class="fa-solid fa-clock text-[11px]" aria-hidden="true" />Vence em {{ falta(pendente) }}
+            </p>
+          </div>
+        </div>
         <button
           type="button"
-          class="h-9 px-3 rounded-lg border border-slate-300 dark:border-white/15 bg-white dark:bg-white/5 text-[13px] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/10 transition-colors"
+          class="w-full sm:w-auto min-h-11 px-5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-medium whitespace-nowrap flex items-center justify-center gap-2 transition-colors"
           @click="aplicar(pendente)"
-        >Ver QR Code</button>
-      </div>
+        >
+          <i class="fa-solid fa-qrcode" aria-hidden="true" />Pagar agora
+        </button>
+      </section>
+
+      <p class="text-center text-[13px] leading-relaxed text-slate-500 dark:text-slate-400">
+        {{ pendente ? 'Ou monte um pedido novo:' : 'Pague com Pix e os créditos entram na sua carteira assim que o pagamento for confirmado.' }}
+      </p>
 
       <div class="space-y-2">
         <div class="grid grid-cols-2 gap-1 p-1 rounded-lg bg-slate-100 dark:bg-white/[0.04]" role="group" aria-label="Período do crédito">
@@ -460,7 +522,7 @@ const PASSOS = ['Abra o aplicativo do seu banco', 'Escolha Pix e leia o QR Code'
           </ul>
           <p class="pt-3 border-t border-slate-200 dark:border-white/10 flex gap-2 text-[13px] text-slate-500 dark:text-slate-400">
             <i class="fa-solid fa-clock text-xs mt-1 shrink-0" aria-hidden="true" />
-            <span>Este Pix vale até {{ validade }}. Se você fechar a janela, o mesmo QR Code aparece quando voltar.</span>
+            <span>Este Pix vale até {{ validade }} (faltam {{ falta(pedido) }}). Se você fechar a janela, o mesmo QR Code aparece quando voltar.</span>
           </p>
         </div>
         <div class="order-2 sm:order-3 sm:col-span-2 min-w-0">

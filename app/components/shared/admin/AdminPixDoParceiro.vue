@@ -18,6 +18,7 @@ interface PedidoPix {
   valor_pago: number | null
   pago_em: string | null
   criado_em: string
+  expira_em: string | null
 }
 
 const props = defineProps<{ parceiroId: string; parceiroNome: string }>()
@@ -31,15 +32,37 @@ const pedidos = ref<PedidoPix[]>([])
 const emAndamento = ref<string | null>(null)
 const confirmar = ref<PedidoPix | null>(null)
 
+async function buscar(id: string) {
+  const r = await $fetch<{ success: boolean; data?: { pedidos: PedidoPix[] } }>('/api/admin/pedidos-credito', {
+    query: { parceiroId: id },
+    headers: await useAdminAuthHeaders(),
+  })
+  return r.data?.pedidos ?? []
+}
+
+const venceu = (p: PedidoPix) => p.status === 'aguardando' && !!p.expira_em && new Date(p.expira_em).getTime() <= Date.now()
+
+/**
+ * O QR venceu, mas o pedido ainda está aberto no banco: pergunta à Woovi antes de tirar da tela.
+ * Sem pagamento, vira vencido e some. Se foi pago e o aviso se perdeu, o crédito entra agora, em
+ * vez de a Agzap lançar à mão e a conferência diária creditar de novo.
+ */
+async function conferirVencidos(id: string, lista: PedidoPix[]) {
+  const vencidos = lista.filter(venceu)
+  if (!vencidos.length) return lista
+  const headers = await useAdminAuthHeaders()
+  const pagos = await Promise.all(vencidos.map(p =>
+    $fetch('/api/admin/pedidos-credito', { method: 'POST', body: { id: p.id, acao: 'liberar' }, headers }).then(() => true, () => false)))
+  if (pagos.some(Boolean)) emit('liberado')
+  return await buscar(id)
+}
+
 async function carregar() {
   const id = props.parceiroId
   pedidos.value = []
   try {
-    const r = await $fetch<{ success: boolean; data?: { pedidos: PedidoPix[] } }>('/api/admin/pedidos-credito', {
-      query: { parceiroId: id },
-      headers: await useAdminAuthHeaders(),
-    })
-    if (r.success && r.data && id === props.parceiroId) pedidos.value = r.data.pedidos
+    const lista = await conferirVencidos(id, await buscar(id))
+    if (id === props.parceiroId) pedidos.value = lista
   }
   catch {
     toast.error('Não consegui conferir os Pix deste parceiro. Veja o histórico antes de lançar.')
@@ -78,9 +101,9 @@ const quando = (s: string) => {
 const lista = (p: PedidoPix) => p.itens.map(i => `${i.quantidade} ${LABEL_CREDITO[i.tipo_credito] ?? i.tipo_credito}`).join(', ')
 const creditos = (n: number) => `${n} crédito${n === 1 ? '' : 's'}`
 
-// Pago e não creditado vem antes; QR abandonado não pode encher a janela
+// Pago e não creditado vem antes. Pix vencido sem pagamento não aparece.
 const abertos = computed(() => pedidos.value
-  .filter(p => p.status !== 'liberado')
+  .filter(p => p.status === 'aguardando' || p.status === 'problema')
   .sort((a, b) => Number(b.status === 'problema') - Number(a.status === 'problema'))
   .slice(0, 3))
 const entraram = computed(() => pedidos.value.filter(p => p.status === 'liberado').slice(0, 3))
@@ -88,13 +111,13 @@ const entraram = computed(() => pedidos.value.filter(p => p.status === 'liberado
 function texto(p: PedidoPix) {
   if (p.problema === 'valor_diferente') return `Pagou ${p.valor_pago === null ? 'outro valor' : fmtBRL(p.valor_pago)} em um pedido de ${fmtBRL(p.total)}. Este não entra sozinho: lance abaixo o que combinar.`
   if (p.status === 'problema') return 'Foi pago, mas os créditos não entraram.'
-  if (p.status === 'expirado') return `Gerado em ${quando(p.criado_em)} e venceu sem pagamento confirmado.`
+  if (venceu(p)) return `Venceu em ${quando(p.expira_em!)} e não consegui conferir na Woovi. Confira o Pix antes de lançar à mão.`
   return `Gerado em ${quando(p.criado_em)}, ainda sem pagamento confirmado. Se o parceiro já pagou, confira por aqui.`
 }
 </script>
 
 <template>
-  <div v-if="pedidos.length" class="space-y-2">
+  <div v-if="abertos.length || entraram.length" class="space-y-2">
     <div
       v-for="p in abertos"
       :key="p.id"

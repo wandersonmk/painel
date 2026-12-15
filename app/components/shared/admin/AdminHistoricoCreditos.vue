@@ -97,10 +97,15 @@ const filtro = ref<(typeof FILTROS)[number]['id']>('entradas')
 const contagem = computed(() => Object.fromEntries(FILTROS.map(f => [f.id, linhas.value.filter(f.cabe).length])) as Record<string, number>)
 const visiveis = computed(() => linhas.value.filter(FILTROS.find(f => f.id === filtro.value)!.cabe))
 
-/** O que entrou, separado por caminho. Estorno e retirada ficam só na lista. */
-const entradas = computed(() => (['pix', 'agzap'] as const).map((origem) => {
-  const l = linhas.value.filter(x => x.origem === origem && x.quantidade > 0)
-  return { origem, quantidade: l.reduce((s, x) => s + x.quantidade, 0), valor: l.reduce((s, x) => s + x.valor, 0) }
+/** O que entrou, separado por caminho, e o que foi usado. Estorno e retirada ficam só na lista. */
+const RESUMO = [
+  { origem: 'pix', rotulo: 'Entrou por Pix', card: 'from-emerald-100/80 to-white border-emerald-200 dark:from-emerald-500/[0.16] dark:to-slate-900 dark:border-emerald-500/25', chip: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300' },
+  { origem: 'agzap', rotulo: 'Lançado pela Agzap', card: 'from-purple-100 to-white border-purple-200 dark:from-purple-500/[0.18] dark:to-slate-900 dark:border-purple-500/25', chip: 'bg-purple-500/15 text-purple-700 dark:text-purple-300' },
+  { origem: 'uso', rotulo: 'Usado em clientes', card: 'from-slate-100 to-white border-slate-200 dark:from-white/[0.05] dark:to-slate-900 dark:border-slate-800', chip: 'bg-slate-500/15 text-slate-600 dark:text-slate-300' },
+] as const
+const resumo = computed(() => RESUMO.map((r) => {
+  const l = linhas.value.filter(x => x.origem === r.origem && (r.origem === 'uso' || x.quantidade > 0))
+  return { ...r, quantidade: Math.abs(l.reduce((s, x) => s + x.quantidade, 0)), valor: l.reduce((s, x) => s + x.valor, 0) }
 }))
 
 const ICONES: Record<Linha['origem'], { icone: string; cls: string }> = {
@@ -121,15 +126,7 @@ const sinal = (n: number) => `${n > 0 ? '+' : '−'}${Math.abs(n)}`
 <template>
   <section class="rounded-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 min-w-0" aria-label="Histórico de créditos">
     <div class="px-4 py-3 border-b border-slate-100 dark:border-slate-800 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-      <div class="min-w-0">
-        <h3 class="text-sm font-medium text-slate-900 dark:text-white">Histórico de créditos</h3>
-        <p class="mt-0.5 text-xs text-slate-500 dark:text-slate-400 tabular-nums">
-          <template v-for="(e, i) in entradas" :key="e.origem">
-            <template v-if="i"> · </template>{{ e.origem === 'pix' ? 'Por Pix' : 'Pela Agzap' }}:
-            <span class="text-slate-700 dark:text-slate-200">{{ plural(e.quantidade) }}</span><template v-if="e.valor"> ({{ fmtBRL(e.valor) }})</template>
-          </template>
-        </p>
-      </div>
+      <h3 class="text-sm font-medium text-slate-900 dark:text-white">Histórico de créditos</h3>
       <div class="flex gap-1.5 overflow-x-auto -mx-1 px-1 pb-0.5" role="group" aria-label="Filtrar o histórico">
         <button
           v-for="f in FILTROS"
@@ -144,6 +141,19 @@ const sinal = (n: number) => `${n > 0 ? '+' : '−'}${Math.abs(n)}`
         >{{ f.rotulo }} <span class="tabular-nums opacity-70">{{ contagem[f.id] }}</span></button>
       </div>
     </div>
+
+    <ul v-if="linhas.length" class="grid sm:grid-cols-3 gap-3 p-4 border-b border-slate-100 dark:border-slate-800" aria-label="Resumo">
+      <li v-for="r in resumo" :key="r.origem" class="min-w-0 flex items-center gap-3 rounded-xl border bg-gradient-to-br px-3.5 py-3" :class="r.card">
+        <span class="size-8 rounded-lg flex items-center justify-center shrink-0 text-xs" :class="r.chip">
+          <i :class="ICONES[r.origem].icone" aria-hidden="true" />
+        </span>
+        <div class="min-w-0 flex-1">
+          <p class="text-xs text-slate-500 dark:text-slate-400">{{ r.rotulo }}</p>
+          <p class="text-sm font-medium tabular-nums" :class="r.quantidade ? 'text-slate-900 dark:text-white' : 'text-slate-500 dark:text-slate-400'">{{ r.quantidade ? plural(r.quantidade) : 'Nenhum' }}</p>
+        </div>
+        <p v-if="r.valor" class="shrink-0 text-sm tabular-nums text-slate-700 dark:text-slate-200">{{ fmtBRL(r.valor) }}</p>
+      </li>
+    </ul>
 
     <p v-if="!visiveis.length" class="px-4 py-6 text-center text-xs text-slate-500 dark:text-slate-400">
       {{ linhas.length ? 'Nada neste filtro.' : 'Nenhum crédito lançado ainda.' }}

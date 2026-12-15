@@ -48,7 +48,10 @@ interface Movimentacao {
   referencia: string | null
   valor_pago: number | null
   descricao: string | null
-  criado_por_papel: string
+  /** 'pix' = o parceiro pagou no painel; 'agzap' = lançado por nós; 'uso' = renovou cliente */
+  origem: 'pix' | 'agzap' | 'uso'
+  pedido_id: string | null
+  lancado_por: string | null
   created_at: string
 }
 
@@ -82,6 +85,8 @@ interface Preco {
 // O cadastro do parceiro (modais de editar/suspender/excluir) mora na página;
 // aqui só disparamos a ação com o parceiro da linha.
 const emit = defineEmits<{
+  /** Um Pix foi liberado pela janela de lançamento: o aviso do topo recarrega. */
+  pixLiberado: []
   editar: [parceiro: ParceiroLicencas]
   suspender: [parceiro: ParceiroLicencas]
   excluir: [parceiro: ParceiroLicencas]
@@ -130,7 +135,13 @@ onBeforeUnmount(() => {
   document.removeEventListener('keydown', fecharMenuEsc)
 })
 
-defineExpose({ carregar })
+/** Abre "Lançar créditos" para um parceiro (aviso de Pix com valor diferente) */
+function abrirCreditosDe(id: string) {
+  const p = parceiros.value.find(x => x.id === id)
+  if (p) abrirCreditos(p)
+}
+
+defineExpose({ carregar, abrirCreditosDe })
 
 function alternar(id: string) {
   if (abertos.value.has(id)) abertos.value.delete(id)
@@ -248,6 +259,13 @@ function abrirCreditos(p: ParceiroLicencas) {
   formDescricao.value = ''
   idemCredito.value = novaChave()
   showCreditos.value = true
+}
+
+/** O Pix entrou pela própria janela: não há mais o que lançar. */
+async function aposPixLiberado() {
+  showCreditos.value = false
+  emit('pixLiberado')
+  await carregar()
 }
 
 /** Preço da faixa que cobre a quantidade informada. */
@@ -426,21 +444,12 @@ const SITUACOES: Record<string, { label: string; cls: string }> = {
   bloqueado_admin: { label: 'Bloq. Agzap', cls: 'bg-slate-200 dark:bg-slate-500/20 text-slate-700 dark:text-slate-300' },
 }
 
-const OPERACOES: Record<string, string> = {
-  compra: 'Compra',
-  concessao_admin: 'Concessão',
-  consumo: 'Consumo',
-  correcao: 'Correção',
-  migracao: 'Migração',
-}
-
 const LABEL_TIPO: Record<string, string> = LABEL_CREDITO
 const TIPOS_CREDITO = Object.keys(LABEL_CREDITO) as TipoCredito[]
 
 // As listas rolam por dentro, então cabe mais histórico sem esticar a página.
 const LIMITE_LISTA = 50
-const movsDoParceiro = (id: string) => movimentacoes.value.filter(m => m.parceiro_id === id).slice(0, LIMITE_LISTA)
-const totalMovs = (id: string) => movimentacoes.value.filter(m => m.parceiro_id === id).length
+const movsDoParceiro = (id: string) => movimentacoes.value.filter(m => m.parceiro_id === id)
 // Renovações e tentativas barradas na mesma lista, da mais nova para a mais velha.
 const historicoRenovacoes = (id: string) => [
   ...renovacoes.value.filter(r => r.parceiro_id === id).map(r => ({ ...r, bloqueada: false as const })),
@@ -864,55 +873,10 @@ const pillDelivery = 'inline-flex items-center gap-1 px-2 py-0.5 rounded-full te
                   </ul>
                 </div>
 
-                <!-- Movimentações e renovações -->
-                <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                  <div :class="[painelBase, 'min-w-0']">
-                    <div class="px-4 py-2.5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-3">
-                      <p :class="tituloPainel">Movimentações de crédito</p>
-                      <span v-if="totalMovs(p.id) > 0" class="text-[11px] text-slate-400 tabular-nums">
-                        {{ totalMovs(p.id) > LIMITE_LISTA ? `${LIMITE_LISTA} de ${totalMovs(p.id)}` : totalMovs(p.id) }}
-                      </span>
-                    </div>
-                    <p v-if="movsDoParceiro(p.id).length === 0" class="px-4 py-3 text-xs text-slate-400">Nenhuma movimentação.</p>
-                    <!-- Rola por dentro: com o histórico crescendo, a linha do parceiro
-                         empurrava o resto da página para fora da tela. -->
-                    <ul v-else class="max-h-72 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800">
-                      <li v-for="m in movsDoParceiro(p.id)" :key="m.id" class="px-4 py-2 text-xs">
-                        <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
-                          <span
-                            class="font-medium tabular-nums w-8 shrink-0"
-                            :class="m.quantidade > 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-600 dark:text-slate-300'"
-                          >{{ m.quantidade > 0 ? '+' : '' }}{{ m.quantidade }}</span>
-                          <span class="text-slate-700 dark:text-slate-300">{{ OPERACOES[m.operacao] ?? m.operacao }}</span>
-                          <!-- Pago ou cortesia: sem isso, "+5 Concessão" e "+2 Compra"
-                               ficavam iguais na varredura, e é justamente a diferença
-                               entre dinheiro que entrou e crédito dado. -->
-                          <span
-                            v-if="origemCredito(m.operacao, m.quantidade, m.valor_pago)"
-                            class="px-1.5 py-0.5 rounded text-[9px] font-medium inline-flex items-center gap-1 whitespace-nowrap"
-                            :class="origemCredito(m.operacao, m.quantidade, m.valor_pago)!.cls"
-                          >
-                            <i class="fa-solid text-[8px]" :class="origemCredito(m.operacao, m.quantidade, m.valor_pago)!.icone" aria-hidden="true" />
-                            {{ origemCredito(m.operacao, m.quantidade, m.valor_pago)!.texto }}
-                          </span>
-                          <span class="text-slate-400">{{ LABEL_TIPO[m.tipo_credito] }}</span>
-                          <span class="ml-auto text-slate-400 tabular-nums">{{ fmtData(m.created_at) }}</span>
-                        </div>
-                        <p v-if="m.empresa_nome || m.valor_pago" class="mt-0.5 pl-10 text-[11px] text-slate-500 dark:text-slate-400 break-words">
-                          <span v-if="m.empresa_nome">{{ m.empresa_nome }}</span>
-                          <span v-if="m.valor_pago" class="tabular-nums"><template v-if="m.empresa_nome"> · </template>{{ fmtBRL(m.valor_pago) }}</span>
-                        </p>
-                        <!-- Justificativa: é obrigatória na correção e some da tela se não
-                             for renderizada — sem ela, um estorno vira número sem motivo. -->
-                        <p v-if="m.descricao || m.referencia" class="mt-0.5 pl-10 text-[11px] text-slate-500 dark:text-slate-400 leading-snug break-words">
-                          <i class="fa-solid fa-quote-left text-[8px] text-slate-300 dark:text-slate-600 mr-1" aria-hidden="true" />
-                          <span v-if="m.descricao">{{ m.descricao }}</span>
-                          <span v-if="m.referencia" class="text-slate-400"><template v-if="m.descricao"> · </template>ref: {{ m.referencia }}</span>
-                        </p>
-                      </li>
-                    </ul>
-                  </div>
+                <AdminHistoricoCreditos :movimentacoes="movsDoParceiro(p.id)" />
 
+                <!-- Renovações -->
+                <div>
                   <div :class="[painelBase, 'min-w-0']">
                     <div class="px-4 py-2.5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-3">
                       <p :class="tituloPainel">Renovações</p>
@@ -1012,6 +976,8 @@ const pillDelivery = 'inline-flex items-center gap-1 px-2 py-0.5 rounded-full te
             >{{ LABEL_TIPO[t] }}: {{ alvoCredito.saldos[t] }}</span>
           </div>
         </div>
+
+        <AdminPixDoParceiro :parceiro-id="alvoCredito.id" :parceiro-nome="alvoCredito.nome" @liberado="aposPixLiberado" />
 
         <!-- Linha 1: tipo. Linha 2: operação · quantidade -->
         <div>

@@ -86,6 +86,18 @@ export function normalizarIdempotencyKey(bruta: unknown, escopo: string): string
 }
 
 /**
+ * De onde veio um lançamento do extrato de créditos. A compra por Pix grava a chave
+ * 'pix:<pedido>:<tipo>' (função do banco); o resto que entra é lançado pela Agzap no painel.
+ */
+export type OrigemLancamento = 'pix' | 'agzap' | 'uso'
+
+export function origemDoLancamento(l: { operacao: string; idempotency_key?: string | null }): { origem: OrigemLancamento; pedido_id: string | null } {
+  if (l.operacao === 'consumo') return { origem: 'uso', pedido_id: null }
+  const pix = /^pix:([0-9a-f-]{36}):/i.exec(String(l.idempotency_key ?? ''))
+  return pix ? { origem: 'pix', pedido_id: pix[1]! } : { origem: 'agzap', pedido_id: null }
+}
+
+/**
  * Limitador simples em memória. Em serverless vale por instância, então é uma
  * contenção de rajada — a garantia real contra consumo duplicado é a
  * idempotency_key única + a transação no banco.

@@ -1,6 +1,6 @@
 import { requireSuperAdmin, getServiceClient } from '~~/server/utils/requireSuperAdmin'
 import { failPublic } from '~~/server/utils/apiError'
-import { ACAO_DELIVERY_LIBERADO, ACAO_TENTATIVA_DELIVERY, saldosZerados } from '~~/server/utils/parceiroLicencas'
+import { ACAO_DELIVERY_LIBERADO, ACAO_TENTATIVA_DELIVERY, origemDoLancamento, saldosZerados } from '~~/server/utils/parceiroLicencas'
 
 /**
  * Visão administrativa do modelo de licenças: saldo por parceiro, carteira,
@@ -24,9 +24,9 @@ export default defineEventHandler(async (event) => {
       `)
       .eq('ativo', true),
     supabase.from('parceiro_creditos_ledger')
-      .select('id, parceiro_id, tipo_credito, quantidade, operacao, empresa_nome, referencia, valor_pago, descricao, criado_por_papel, created_at')
+      .select('id, parceiro_id, tipo_credito, quantidade, operacao, empresa_nome, referencia, valor_pago, descricao, criado_por, idempotency_key, created_at')
       .order('created_at', { ascending: false })
-      .limit(300),
+      .limit(1000),
     supabase.from('parceiro_renovacoes')
       .select('id, parceiro_id, empresa_id, empresa_nome, tipo_credito, origem, consumiu_credito, vencimento_anterior, vencimento_novo, status, executado_em')
       .order('executado_em', { ascending: false })
@@ -107,11 +107,24 @@ export default defineEventHandler(async (event) => {
     }
   })
 
+  // Quem da Agzap lançou cada crédito. O uso é do próprio parceiro e já traz o cliente.
+  const autores = [...new Set(ledger.filter(l => l.operacao !== 'consumo').map(l => l.criado_por).filter(Boolean))]
+  const { data: usuarios } = autores.length
+    ? await supabase.from('usuarios').select('auth_user_id, nome').in('auth_user_id', autores)
+    : { data: [] as any[] }
+  const nomeDoAutor = new Map(((usuarios ?? []) as any[]).map(u => [u.auth_user_id, u.nome]))
+
+  const movimentacoes = ledger.map(({ idempotency_key, criado_por, ...l }) => ({
+    ...l,
+    ...origemDoLancamento({ operacao: l.operacao, idempotency_key }),
+    lancado_por: l.operacao === 'consumo' ? null : nomeDoAutor.get(criado_por) ?? null,
+  }))
+
   return {
     success: true,
     data: {
       parceiros,
-      movimentacoes: ledger,
+      movimentacoes,
       renovacoes: renovacoesRes.data ?? [],
       precos: precosRes.data ?? [],
       tentativasDelivery: auditoria

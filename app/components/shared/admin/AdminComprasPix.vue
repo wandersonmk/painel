@@ -10,6 +10,7 @@ import type { TipoCredito } from '~/composables/useParceiroLicencas'
 
 interface CompraPix {
   id: string
+  parceiro_id: string
   parceiro_nome: string
   status: 'liberado' | 'problema'
   problema: 'liberacao_falhou' | 'valor_diferente' | null
@@ -23,11 +24,14 @@ interface CompraPix {
 const emit = defineEmits<{
   /** Créditos liberados por aqui: a lista de parceiros recarrega os saldos. */
   liberado: []
+  /** Valor diferente: abre "Lançar créditos" deste parceiro. */
+  lancar: [parceiroId: string]
 }>()
 
 const toast = useToast()
 const compras = ref<CompraPix[]>([])
 const emAndamento = ref<string | null>(null)
+const confirmar = ref<CompraPix | null>(null)
 // O mesmo número ao lado de "Parceiros" no menu (AppSidebar)
 const novas = useState<number>('parceiros_compras_pix', () => 0)
 
@@ -45,9 +49,10 @@ async function carregar() {
 onMounted(carregar)
 defineExpose({ carregar })
 
-async function agir(compra: CompraPix, acao: 'visto' | 'liberar') {
+async function agir(compra: CompraPix, acao: 'visto' | 'liberar' | 'liberar_manual') {
   if (emAndamento.value) return
   emAndamento.value = compra.id
+  confirmar.value = null
   try {
     const r = await $fetch<{ success: boolean; error?: string }>('/api/admin/pedidos-credito', {
       method: 'POST',
@@ -55,7 +60,7 @@ async function agir(compra: CompraPix, acao: 'visto' | 'liberar') {
       headers: await useAdminAuthHeaders(),
     })
     if (!r.success) throw new Error(r.error)
-    if (acao === 'liberar') {
+    if (acao !== 'visto') {
       toast.success('Créditos liberados')
       emit('liberado')
     }
@@ -83,6 +88,8 @@ function texto(c: CompraPix) {
   }
   return `Pagamento aprovado, mas os créditos ainda não foram liberados: ${lista(c)}.`
 }
+const creditos = (n: number) => `${n} crédito${n === 1 ? '' : 's'}`
+const botaoNeutro = 'h-9 px-3.5 rounded-lg text-[13px] border border-slate-300 dark:border-white/15 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/5 disabled:opacity-60 transition-colors'
 const resumo = computed(() => `${compras.value.length} ${compras.value.length === 1 ? 'nova' : 'novas'}`)
 </script>
 
@@ -119,23 +126,42 @@ const resumo = computed(() => `${compras.value.length} ${compras.value.length ==
           <p class="text-sm text-slate-700 dark:text-slate-300">{{ texto(c) }}</p>
           <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
             <span class="text-xs text-slate-500 dark:text-slate-400 tabular-nums">{{ quando(c.pago_em) }}</span>
-            <button
-              v-if="c.problema === 'liberacao_falhou'"
-              type="button"
-              :disabled="emAndamento !== null"
-              class="h-9 px-3.5 rounded-lg text-[13px] font-medium bg-purple-600 hover:bg-purple-700 text-white disabled:opacity-60 transition-colors"
-              @click="agir(c, 'liberar')"
-            >{{ emAndamento === c.id ? 'Liberando...' : `Liberar ${c.quantidade} crédito${c.quantidade === 1 ? '' : 's'}` }}</button>
-            <button
-              v-else
-              type="button"
-              :disabled="emAndamento !== null"
-              class="h-9 px-3.5 rounded-lg text-[13px] border border-slate-300 dark:border-white/15 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/5 disabled:opacity-60 transition-colors"
-              @click="agir(c, 'visto')"
-            >{{ c.problema === 'valor_diferente' ? 'Já resolvi' : 'Marcar como visto' }}</button>
+            <div class="flex flex-wrap gap-2">
+              <button
+                v-if="c.problema === 'liberacao_falhou'"
+                type="button"
+                :disabled="emAndamento !== null"
+                :class="botaoNeutro"
+                @click="confirmar = c"
+              >Liberar à mão</button>
+              <button
+                v-else
+                type="button"
+                :disabled="emAndamento !== null"
+                :class="botaoNeutro"
+                @click="agir(c, 'visto')"
+              >{{ c.problema === 'valor_diferente' ? 'Já resolvi' : 'Marcar como visto' }}</button>
+              <button
+                v-if="c.status === 'problema'"
+                type="button"
+                :disabled="emAndamento !== null"
+                class="h-9 px-3.5 rounded-lg text-[13px] font-medium bg-purple-600 hover:bg-purple-700 text-white disabled:opacity-60 transition-colors"
+                @click="c.problema === 'valor_diferente' ? emit('lancar', c.parceiro_id) : agir(c, 'liberar')"
+              >{{ c.problema === 'valor_diferente' ? 'Lançar créditos' : emAndamento === c.id ? 'Liberando...' : `Liberar ${creditos(c.quantidade)}` }}</button>
+            </div>
           </div>
         </div>
       </li>
     </ul>
+
+    <AdminConfirmacaoModal
+      :show="!!confirmar"
+      title="Liberar à mão"
+      :message="confirmar ? `Use só se você viu o comprovante: os créditos entram sem conferir o Pix na Woovi, e este pedido não credita de novo depois. Liberar ${creditos(confirmar.quantidade)} (${fmtBRL(confirmar.total)}) para` : ''"
+      :cliente-nome="confirmar?.parceiro_nome"
+      confirm-label="Liberar à mão"
+      @close="confirmar = null"
+      @confirm="confirmar && agir(confirmar, 'liberar_manual')"
+    />
   </section>
 </template>

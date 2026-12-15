@@ -26,6 +26,12 @@ const OPERACOES: Record<string, { label: string; icone: string; cls: string }> =
   migracao: { label: 'Migração', icone: 'fa-right-left', cls: 'text-slate-500 dark:text-slate-400' },
 }
 
+/** A compra diz por onde entrou: Pix no painel ou lançada pela Agzap */
+function tituloMovimentacao(m: MovimentacaoCredito) {
+  if (m.operacao === 'compra') return m.origem === 'pix' ? 'Compra por Pix' : 'Compra lançada pela Agzap'
+  return OPERACOES[m.operacao]?.label ?? m.operacao
+}
+
 const movimentacoesFiltradas = computed(() => {
   if (filtro.value === 'entradas') return movimentacoes.value.filter(m => m.quantidade > 0)
   if (filtro.value === 'consumos') return movimentacoes.value.filter(m => m.operacao === 'consumo')
@@ -207,7 +213,7 @@ const cardBase = 'rounded-md bg-white dark:bg-white/[0.04] border border-slate-2
                       />
                       <div class="min-w-0">
                         <p class="text-sm font-medium text-slate-800 dark:text-white truncate">
-                          {{ OPERACOES[m.operacao]?.label ?? m.operacao }}
+                          {{ tituloMovimentacao(m) }}
                         </p>
                         <p class="text-[11px] text-slate-400 tabular-nums">{{ fmtDataHora(m.created_at) }}</p>
                         <!-- Cliente e validade só pertencem ao consumo. Entradas e
@@ -222,7 +228,7 @@ const cardBase = 'rounded-md bg-white dark:bg-white/[0.04] border border-slate-2
                         >{{ naturezaMovimentacao(m).label }}</span>
                         <!-- Motivo do lançamento: correção/estorno sem justificativa
                              visível vira número inexplicado no extrato do parceiro. -->
-                        <p v-if="m.descricao" class="text-[11px] text-slate-500 dark:text-slate-400 leading-snug mt-0.5 whitespace-normal">
+                        <p v-if="m.descricao && m.origem !== 'pix'" class="text-[11px] text-slate-500 dark:text-slate-400 leading-snug mt-0.5 whitespace-normal">
                           <i class="fa-solid fa-quote-left text-[8px] text-slate-300 dark:text-slate-600 mr-1" aria-hidden="true" />{{ m.descricao }}
                         </p>
                       </div>

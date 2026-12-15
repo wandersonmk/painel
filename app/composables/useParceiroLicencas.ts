@@ -291,6 +291,8 @@ export interface MovimentacaoCredito {
   tipo_credito: TipoCredito
   quantidade: number
   operacao: 'compra' | 'concessao_admin' | 'consumo' | 'correcao' | 'migracao'
+  /** 'pix' = pago no painel; 'agzap' = lançado pela Agzap; 'uso' = renovou cliente */
+  origem: 'pix' | 'agzap' | 'uso'
   empresa_id: string | null
   empresa_nome: string | null
   descricao: string | null

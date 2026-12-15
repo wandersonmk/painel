@@ -1,7 +1,7 @@
 import { requireSuperAdmin, getServiceClient } from '~~/server/utils/requireSuperAdmin'
 import { failPublic } from '~~/server/utils/apiError'
 import {
-  ACAO_DELIVERY_LIBERADO, ACAO_TENTATIVA_DELIVERY, LABEL_CREDITO, TIPOS_CREDITO, saldosZerados,
+  ACAO_DELIVERY_LIBERADO, ACAO_TENTATIVA_DELIVERY, LABEL_CREDITO, TIPOS_CREDITO, origemDoLancamento, saldosZerados,
   type TipoCredito,
 } from '~~/server/utils/parceiroLicencas'
 
@@ -64,7 +64,7 @@ export default defineEventHandler(async (event) => {
     supabase.from('parceiros').select('id, nome, email, ativo, modelo_negocio'),
     carregarTodasAsPaginas(
       'parceiro_creditos_ledger',
-      'id, parceiro_id, tipo_credito, quantidade, operacao, empresa_id, empresa_nome, renovacao_id, referencia, valor_pago, descricao, criado_por_papel, created_at',
+      'id, parceiro_id, tipo_credito, quantidade, operacao, empresa_id, empresa_nome, renovacao_id, referencia, valor_pago, descricao, criado_por_papel, idempotency_key, created_at',
       'created_at',
     ),
     supabase.from('parceiro_creditos_saldo').select('parceiro_id, tipo_credito, saldo'),
@@ -216,6 +216,7 @@ export default defineEventHandler(async (event) => {
     empresa_nome: l.empresa_nome,
     renovacao_id: l.renovacao_id ?? null,
     referencia: l.referencia,
+    origem: origemDoLancamento(l).origem,
     valor_pago: l.valor_pago === null ? null : Number(l.valor_pago),
     // O motivo é o que faltava na tela: correção sem justificativa não passa
     // pelo endpoint de lançamento, então aqui ele sempre existe.

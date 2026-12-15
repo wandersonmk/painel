@@ -19,6 +19,7 @@ interface Movimentacao {
   tipo_credito: TipoCredito
   quantidade: number
   operacao: string
+  origem: 'pix' | 'agzap' | 'uso'
   empresa_id: string | null
   empresa_nome: string | null
   referencia: string | null
@@ -605,6 +606,7 @@ const td = 'py-2 px-3 text-slate-700 dark:text-slate-300'
                   <th :class="[th, 'text-right']">Qtd.</th>
                   <th :class="[th, 'text-right']">Valor</th>
                   <th :class="[th, 'text-right']">Unitário</th>
+                  <th :class="th">Entrou por</th>
                   <th :class="th">Referência</th>
                   <th :class="th">Observação</th>
                 </tr>
@@ -619,7 +621,8 @@ const td = 'py-2 px-3 text-slate-700 dark:text-slate-300'
                   <td :class="[td, 'text-right tabular-nums text-slate-400']">
                     {{ v.valor_pago && v.quantidade ? fmtBRL(v.valor_pago / v.quantidade) : '—' }}
                   </td>
-                  <td :class="[td, 'text-slate-500']">{{ v.referencia || '—' }}</td>
+                  <td :class="[td, 'text-slate-500 whitespace-nowrap']">{{ v.origem === 'pix' ? 'Pix no painel' : 'Lançado pela Agzap' }}</td>
+                  <td :class="[td, 'text-slate-500 max-w-[200px] truncate']" :title="v.referencia || ''">{{ v.referencia || '—' }}</td>
                   <td :class="[td, 'text-slate-500 max-w-[240px] truncate']" :title="v.motivo || ''">{{ v.motivo || '—' }}</td>
                 </tr>
               </tbody>

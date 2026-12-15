@@ -38,7 +38,7 @@ const indicacoesCount = ref(0)
 const usoDeliveryCount = ref(0)
 const isRefreshing = ref(false)
 
-const licencasRef = ref<{ carregar: () => Promise<void> } | null>(null)
+const licencasRef = ref<{ carregar: () => Promise<void>; abrirCreditosDe: (id: string) => void } | null>(null)
 const comprasPixRef = ref<{ carregar: () => Promise<void> } | null>(null)
 const indicacoesRef = ref<{ carregar: () => Promise<void> } | null>(null)
 const usoDeliveryRef = ref<{ carregar: () => Promise<void> } | null>(null)
@@ -268,12 +268,13 @@ const cardBase = 'rounded-md bg-white dark:bg-white/[0.04] border border-slate-2
       </div>
 
       <!-- Compras de créditos por Pix ainda não vistas (some quando não há) -->
-      <AdminComprasPix ref="comprasPixRef" @liberado="recarregarLicencas" />
+      <AdminComprasPix ref="comprasPixRef" @liberado="recarregarLicencas" @lancar="licencasRef?.abrirCreditosDe($event)" />
 
       <!-- ══════════════ ABA LICENÇAS ══════════════ -->
       <div v-show="abaAtiva === 'licencas'">
         <AdminLicencasManager
           ref="licencasRef"
+          @pix-liberado="comprasPixRef?.carregar()"
           @editar="abrirEditarParceiro"
           @suspender="pedirConfirmacao($event.ativo ? 'bloquear' : 'desbloquear', $event)"
           @excluir="pedirConfirmacao('excluir', $event)"

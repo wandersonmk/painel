@@ -1,7 +1,7 @@
 import { requireParceiroPrepago } from '~~/server/utils/requireParceiro'
 import { getServiceClient } from '~~/server/utils/requireSuperAdmin'
 import { failPublic } from '~~/server/utils/apiError'
-import { lerRecursosPlanos, saldosZerados } from '~~/server/utils/parceiroLicencas'
+import { lerRecursosPlanos, origemDoLancamento, saldosZerados } from '~~/server/utils/parceiroLicencas'
 
 /** Saldo + extrato de créditos do parceiro logado. Somente leitura. */
 export default defineEventHandler(async (event) => {
@@ -13,7 +13,7 @@ export default defineEventHandler(async (event) => {
       .select('tipo_credito, saldo, updated_at')
       .eq('parceiro_id', parceiro.id),
     supabase.from('parceiro_creditos_ledger')
-      .select('id, tipo_credito, quantidade, operacao, empresa_id, empresa_nome, referencia, descricao, valor_pago, created_at, renovacao_id')
+      .select('id, tipo_credito, quantidade, operacao, empresa_id, empresa_nome, referencia, descricao, valor_pago, created_at, renovacao_id, idempotency_key')
       .eq('parceiro_id', parceiro.id)
       .order('created_at', { ascending: false })
       .limit(200),
@@ -58,6 +58,7 @@ export default defineEventHandler(async (event) => {
     tipo_credito: l.tipo_credito,
     quantidade: Number(l.quantidade),
     operacao: l.operacao,
+    origem: origemDoLancamento(l).origem,
     empresa_id: l.empresa_id,
     empresa_nome: l.empresa_nome,
     // Referência interna do pedido não vai para o parceiro; descrição sim.
